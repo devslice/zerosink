@@ -2,6 +2,12 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.5] - 2026-07-03
+
+### Added
+
+- **🖥️ Full-screen Upgrading Overlay**: Integrated a premium full-screen upgrade overlay in `static/index.html`. When an automated update is triggered, a modal with a loading spinner, status indicator, and dynamic progress bar is displayed across the screen to clearly show that the system is installing dependencies and restarting. This prevents the dashboard from appearing hung or broken to the user during the process.
+
 ## [1.3.4] - 2026-07-03
 
 ### Fixed
