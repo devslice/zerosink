@@ -53,6 +53,12 @@ All notable changes to the ZeroSink project will be documented in this file.
 
 - **`upstream_dns_provider` settings key**: Persisted to the database alongside the existing `upstream_dns` custom IP field. Hot-reloaded into the DNS engine without a restart when changed via Settings.
 
+## [1.3.2] - 2026-07-03
+
+### Fixed
+
+- **🔒 Security Fix**: Resolved an insecure TLS configuration vulnerability in `backend/main.py` where `ssl._create_unverified_context()` was used for system updates, Stripe subscription verification, and checkout session resolution. This vulnerability bypassed TLS certificate validation, making requests susceptible to man-in-the-middle (MitM) attacks. Replaced with `ssl.create_default_context()` to ensure proper certificate validation.
+
 ## [1.0.9] - 2026-06-30
 
 
