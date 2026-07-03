@@ -2,6 +2,12 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.2] - 2026-07-03
+
+### Changed
+
+- **Code Health Improvement**: Refactored the complex control flow in `check_parental_controls` by extracting the nested matching logic into a separate `_matches_any_pattern` helper function. This reduces nesting and improves readability without altering business logic.
+
 ## [1.3.1] - 2026-06-30
 
 ### Changed
