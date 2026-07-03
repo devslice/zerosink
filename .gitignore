@@ -27,3 +27,6 @@ Thumbs.db
 
 # Cloudflare Wrangler cache
 .wrangler/
+
+# Data files
+data/

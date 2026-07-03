@@ -2,6 +2,12 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.2] - 2026-07-03
+
+### Added
+
+- **Testing**: Added test suite for `backend/auth.py` specifically focusing on password verification error handling.
+
 ## [1.3.1] - 2026-06-30
 
 ### Changed
