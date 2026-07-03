@@ -2,6 +2,12 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.2] - 2026-07-03
+
+### Changed
+
+- **Performance optimization for Dashboard Page Load**: Switched synchronous file read to asynchronous `asyncio.to_thread` for the `serve_dashboard` root route in `backend/main.py`. This prevents the frontend request from blocking the main asyncio event loop, resolving latency spikes that briefly delayed concurrent tasks.
+
 ## [1.3.1] - 2026-06-30
 
 ### Changed
