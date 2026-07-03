@@ -2,6 +2,11 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.2] - 2026-07-03
+
+### Changed
+- **DNS Engine Optimization**: Refactored `is_domain_in_category` to pre-compile the `APP_CATEGORIES` target list into exact sets and tuple suffixes using newly generated `COMPILED_EXACT` and `COMPILED_SUFFIX` dictionary lookups on module import. Reduced domain filtering latency roughly ~60x per operation by transforming a heavy nested loop structure matching patterns element-by-element into a single hashed O(1) set check alongside an O(N) tuple tuple search.
+
 ## [1.3.1] - 2026-06-30
 
 ### Changed

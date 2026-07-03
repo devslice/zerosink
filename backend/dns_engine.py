@@ -80,6 +80,38 @@ APP_CATEGORIES = {
     }
 }
 
+COMPILED_EXACT = {}
+COMPILED_SUFFIX = {}
+
+def _compile_patterns():
+    for cat, apps in APP_CATEGORIES.items():
+        COMPILED_EXACT[cat] = {}
+        COMPILED_SUFFIX[cat] = {}
+
+        all_exact = set()
+        all_suffix = []
+
+        for app, patterns in apps.items():
+            exact = set()
+            suffix = []
+            for p in patterns:
+                if p.startswith("*."):
+                    base = p[2:]
+                    exact.add(base)
+                    suffix.append("." + base)
+                else:
+                    exact.add(p)
+            COMPILED_EXACT[cat][app] = exact
+            COMPILED_SUFFIX[cat][app] = tuple(suffix)
+
+            all_exact.update(exact)
+            all_suffix.extend(suffix)
+
+        COMPILED_EXACT[cat]["all"] = all_exact
+        COMPILED_SUFFIX[cat]["all"] = tuple(all_suffix)
+
+_compile_patterns()
+
 # ---------------------------------------------------------------------------
 # Engine-level native deny list — blocked regardless of group custom rules.
 # Used to catch deep WhatsApp / Meta CDN bypass paths at the engine level.
@@ -488,26 +520,19 @@ def _domain_matches_pattern(domain: str, pattern: str) -> bool:
 def is_domain_in_category(category: str, app_name: str, domains: list) -> bool:
     """Check if any of the checked domains match the specified category/app.
     Supports wildcard patterns prefixed with '*.'"""
-    if category not in APP_CATEGORIES:
+    if category not in COMPILED_EXACT:
         return False
         
-    cat_apps = APP_CATEGORIES[category]
-    
-    if app_name != "all":
-        if app_name in cat_apps:
-            target_patterns = cat_apps[app_name]
-            for d in domains:
-                for p in target_patterns:
-                    if _domain_matches_pattern(d, p):
-                        return True
+    exact = COMPILED_EXACT[category].get(app_name)
+    if exact is None:
         return False
         
-    for app, target_patterns in cat_apps.items():
-        for d in domains:
-            for p in target_patterns:
-                if _domain_matches_pattern(d, p):
-                    return True
-                    
+    suffix = COMPILED_SUFFIX[category][app_name]
+
+    for d in domains:
+        if d in exact or d.endswith(suffix):
+            return True
+
     return False
 
 def check_parental_controls(group_id: int, domains: list) -> tuple[bool, str]:
