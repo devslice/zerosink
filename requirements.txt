@@ -7,3 +7,4 @@ pyotp==2.9.0
 cryptography==42.0.5
 zeroconf==0.150.0
 httpx[http2]==0.27.0
+pytest-asyncio==0.23.6
