@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from backend.config import BASE_DIR, WEB_HOST, WEB_PORT, DEFAULT_ADMIN_USER, VERSION, UPSTREAM_DNS, UPSTREAM_DNS_PROVIDER
+from backend.config import BASE_DIR, WEB_HOST, WEB_PORT, VERSION, UPSTREAM_DNS, UPSTREAM_DNS_PROVIDER
 from backend.database import get_db_connection, init_db, hash_password
 from backend.auth import (
     get_current_user, 
