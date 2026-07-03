@@ -846,18 +846,13 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
     # 4. Check custom rules
     custom_rules = CUSTOM_RULES_CACHE.get(group_id, {"allow": set(), "deny": set(), "allow_regex": [], "deny_regex": []})
     
+    allow_set = custom_rules.get("allow", set())
+    allow_regex = custom_rules.get("allow_regex", [])
+
     # Custom Whitelist Rule Check (exact & regex)
-    whitelisted = False
-    for d in domains_to_check:
-        if d in custom_rules.get("allow", set()):
-            whitelisted = True
-            break
-            
-    if not whitelisted:
-        for pattern in custom_rules.get("allow_regex", []):
-            if pattern.search(qname):
-                whitelisted = True
-                break
+    whitelisted = not allow_set.isdisjoint(domains_to_check)
+    if not whitelisted and allow_regex:
+        whitelisted = any(pattern.search(qname) for pattern in allow_regex)
                 
     status = None
     reply_bytes = None
@@ -880,17 +875,12 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
                 block_reason_type = "custom"
         else:
             # Check custom blacklist (exact & regex)
-            blacklisted = False
-            for d in domains_to_check:
-                if d in custom_rules.get("deny", set()):
-                    blacklisted = True
-                    break
-                    
-            if not blacklisted:
-                for pattern in custom_rules.get("deny_regex", []):
-                    if pattern.search(qname):
-                        blacklisted = True
-                        break
+            deny_set = custom_rules.get("deny", set())
+            deny_regex = custom_rules.get("deny_regex", [])
+
+            blacklisted = not deny_set.isdisjoint(domains_to_check)
+            if not blacklisted and deny_regex:
+                blacklisted = any(pattern.search(qname) for pattern in deny_regex)
                         
             if blacklisted:
                 status = "Blocked"
