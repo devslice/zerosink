@@ -144,3 +144,8 @@ All notable changes to the ZeroSink project will be documented in this file.
   - Multi-user authentication with Two-Factor Authentication (2FA) support.
   - Premium Parental Controls (downtime schedules and app category blocking).
   - Secure Stripe-based subscription verification proxy via Cloudflare Workers.
+
+## [1.3.2] - 2026-07-03
+
+### Added
+- Implemented edge case tests for domain parsing logic in `backend/lists.py`.
