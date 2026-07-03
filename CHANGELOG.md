@@ -2,6 +2,12 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.2] - 2026-06-30
+
+### Changed
+
+- **Code Health Improvement**: Refactored `log_query` in `backend/dns_engine.py` to accept a single `QueryLog` dataclass instead of seven individual arguments, improving code maintainability and readability.
+
 ## [1.3.1] - 2026-06-30
 
 ### Changed
