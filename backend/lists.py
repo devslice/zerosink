@@ -94,6 +94,12 @@ def compile_group_lists(group_id: int):
     Download and compile all enabled lists for a specific group.
     Uses atomic table swapping to prevent read-locks on query resolution.
     """
+    try:
+        group_id = int(group_id)
+    except (ValueError, TypeError):
+        logger.error(f"Invalid group_id type provided to compile_group_lists: {group_id}")
+        return
+
     conn = get_db_connection()
     cursor = conn.cursor()
     

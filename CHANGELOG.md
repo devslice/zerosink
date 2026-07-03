@@ -2,6 +2,23 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.2] - 2026-07-03
+
+### Security
+
+- **🔒 Fix insecure TLS context**: Replaced all uses of `ssl._create_unverified_context()` with `ssl.create_default_context()` in `backend/main.py`. This affects the system update downloader, auto-update checker, Stripe subscription verification, checkout session creation, and premium session resolver. The previous configuration bypassed TLS certificate validation entirely, leaving these requests vulnerable to man-in-the-middle (MitM) attacks.
+- **🔒 Fix SQL injection in list compilation**: Added strict integer validation for `group_id` at the entry point of `compile_group_lists` in `backend/lists.py`, ensuring the value is always cast to `int` before use in any SQLite query.
+
+### Performance
+
+- **⚡ Optimise DNS domain pattern matching (O(N·M) → O(1))**: Pre-compiles all `APP_CATEGORIES` patterns into `COMPILED_EXACT` sets and `COMPILED_SUFFIX` tuples at module import time. `is_domain_in_category` now does set membership tests and `str.endswith(tuple)` calls instead of nested Python loops, dramatically reducing per-query latency for parental-control checks.
+- **⚡ Optimise custom rule matching**: Replaces per-domain `for` loops in the whitelist/blacklist check inside `resolve_dns` with `set.isdisjoint()` and `any()` generators, reducing unnecessary iterations on every DNS resolution.
+- **⚡ Non-blocking dashboard file read**: Wraps the `index.html` file read in `asyncio.to_thread()` so it no longer blocks the FastAPI event loop during dashboard page loads under concurrent requests.
+
+### Changed
+
+- **🧹 Remove unused `sys` import**: Removed a dead `import sys` inside `perform_system_update` in `backend/main.py`.
+
 ## [1.3.1] - 2026-06-30
 
 ### Changed

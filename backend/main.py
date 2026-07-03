@@ -274,10 +274,19 @@ async def serve_dashboard(request: Request):
         reason = request.query_params.get("reason", "custom")
         return HTMLResponse(content=_build_blockpage(host, reason), status_code=200)
 
+
     static_file = os.path.join(BASE_DIR, "static", "index.html")
-    if os.path.exists(static_file):
-        with open(static_file, "r", encoding="utf-8") as f:
-            return f.read()
+
+    def _read_static_file():
+        if os.path.exists(static_file):
+            with open(static_file, "r", encoding="utf-8") as f:
+                return f.read()
+        return None
+
+    content = await asyncio.to_thread(_read_static_file)
+    if content is not None:
+        return content
+
     return HTMLResponse(
         content="<h3>ZeroSink index.html not found! Ensure static/index.html is created.</h3>",
         status_code=404
@@ -1395,7 +1404,6 @@ def perform_system_update(version: str, db_path: str):
     import shutil
     import tempfile
     import subprocess
-    import sys
     
     logger.info(f"Starting system update to version {version}...")
     try:
@@ -1412,7 +1420,7 @@ def perform_system_update(version: str, db_path: str):
                 headers={'User-Agent': 'ZeroSink-Updater'}
             )
             import ssl
-            context = ssl._create_unverified_context()
+            context = ssl.create_default_context()
             with urllib.request.urlopen(req, context=context) as response, open(tar_path, 'wb') as out_file:
                 shutil.copyfileobj(response, out_file)
                 
@@ -1536,7 +1544,7 @@ def auto_update_worker():
                 headers={'User-Agent': 'ZeroSink-Updater'}
             )
             import ssl
-            context = ssl._create_unverified_context()
+            context = ssl.create_default_context()
             
             with urllib.request.urlopen(req, context=context) as response:
                 data = json.loads(response.read().decode("utf-8"))
@@ -1865,7 +1873,7 @@ def verify_stripe_subscription(subscription_id: str) -> dict:
     req = _urllib_request.Request(url, method="GET")
     req.add_header("Accept", "application/json")
     req.add_header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-    context = _ssl._create_unverified_context()
+    context = _ssl.create_default_context()
     
     try:
         with _urllib_request.urlopen(req, context=context, timeout=10) as response:
@@ -1909,7 +1917,7 @@ async def create_checkout_session(request: Request, current_user: dict = Depends
     req.add_header("Authorization", f"Bearer {STRIPE_SECRET_KEY}")
     req.add_header("Content-Type", "application/x-www-form-urlencoded")
     
-    context = _ssl._create_unverified_context()
+    context = _ssl.create_default_context()
     try:
         with _urllib_request.urlopen(req, context=context, timeout=15) as response:
             session = json.loads(response.read().decode("utf-8"))
@@ -2017,7 +2025,7 @@ async def resolve_premium_session(req: ResolveSessionRequest, current_user: dict
             resolve_url,
             headers={'User-Agent': 'ZeroSink-Backend'}
         )
-        context = ssl._create_unverified_context()
+        context = ssl.create_default_context()
         
         with urllib.request.urlopen(req_worker, context=context) as response:
             res_data = json.loads(response.read().decode("utf-8"))
