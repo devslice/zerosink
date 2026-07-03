@@ -27,3 +27,4 @@ Thumbs.db
 
 # Cloudflare Wrangler cache
 .wrangler/
+data/.jwt_secret
