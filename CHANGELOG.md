@@ -2,6 +2,12 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.2] - 2026-06-30
+
+### Fixed
+
+- **Security**: Fixed a potential SQL injection vulnerability in `compile_group_lists` by strictly enforcing `group_id` as an integer.
+
 ## [1.3.1] - 2026-06-30
 
 ### Changed
