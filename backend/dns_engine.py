@@ -6,12 +6,23 @@ import logging
 import re
 import json
 from datetime import datetime
+from dataclasses import dataclass
 import dnslib
 import httpx
 from backend.config import DNS_HOST, DNS_PORT, UPSTREAM_DNS, UPSTREAM_DNS_PROVIDER
 from backend.database import get_db_connection
 
 logger = logging.getLogger("zerosink.dns")
+
+@dataclass
+class QueryLog:
+    client_ip: str
+    client_name: str
+    domain: str
+    query_type: str
+    status: str
+    group_name: str
+    reply_time_ms: float
 
 # ---------------------------------------------------------------------------
 # Local IP Detection — used for web-block redirect responses
@@ -824,7 +835,7 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
             # Log cached transaction
             status = "Blocked (Cached)" if is_blocked else "Allowed (Cached)"
             reply_time = (time.time() - start_time) * 1000.0
-            log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
+            log_query(QueryLog(client_ip, client_name, qname, qtype_str, status, group_name, reply_time))
             return reply_bytes
         else:
             del DNS_CACHE[cache_key]
@@ -837,7 +848,7 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
             status = "Allowed (Local DNS)"
             DNS_CACHE[cache_key] = (reply_bytes, now + 300, False)
             reply_time = (time.time() - start_time) * 1000.0
-            log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
+            log_query(QueryLog(client_ip, client_name, qname, qtype_str, status, group_name, reply_time))
             return reply_bytes
 
     # 3. Form domain match hierarchy
@@ -960,19 +971,19 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
 
     # Log query
     reply_time = (time.time() - start_time) * 1000.0
-    log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
+    log_query(QueryLog(client_ip, client_name, qname, qtype_str, status, group_name, reply_time))
     
     return reply_bytes
 
-def log_query(client_ip: str, client_name: str, domain: str, query_type: str, status: str, group_name: str, reply_time_ms: float):
+def log_query(log: QueryLog):
     """Enqueue log entry to be processed by background database writer, respecting privacy mode."""
     global PRIVACY_MODE
     if PRIVACY_MODE == 3:  # No Logging
         return
         
-    logged_domain = domain
-    logged_ip = client_ip
-    logged_name = client_name
+    logged_domain = log.domain
+    logged_ip = log.client_ip
+    logged_name = log.client_name
     
     if PRIVACY_MODE == 1:  # Stealth (Mask Domain)
         logged_domain = "[Hidden]"
@@ -985,10 +996,10 @@ def log_query(client_ip: str, client_name: str, domain: str, query_type: str, st
         "client_ip": logged_ip,
         "client_name": logged_name,
         "domain": logged_domain,
-        "query_type": query_type,
-        "status": status,
-        "group_name": group_name,
-        "reply_time_ms": reply_time_ms
+        "query_type": log.query_type,
+        "status": log.status,
+        "group_name": log.group_name,
+        "reply_time_ms": log.reply_time_ms
     }
     log_queue.put_nowait(log_entry)
 
