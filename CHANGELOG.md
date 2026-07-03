@@ -2,6 +2,12 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.3] - 2026-07-03
+
+### Fixed
+
+- **🔄 Robust System Update Reconnect**: Refactored the update installer reconnect logic in `static/index.html`. The previous implementation had a fixed 6-second timeout before starting to poll the backend. On slower devices (e.g. Raspberry Pi Zero 2 W) or slow network connections, the update download took longer than 6 seconds, causing the UI to think the server was online, reload, and then crash when the server finally shut down to apply the update. The polling loop now dynamically waits for the server to go offline first before verifying it is back online.
+
 ## [1.3.2] - 2026-07-03
 
 ### Security
