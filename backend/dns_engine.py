@@ -777,42 +777,8 @@ def create_local_dns_response(record: dnslib.DNSRecord, ips: list, qtype_str: st
 #   A / AAAA queries for hostnames with a public TLD → likely web traffic.
 # We also maintain a small blocklist-wide flag: _WEB_QUERY_TYPES captures
 # query types that browsers exclusively issue for web navigation.
-_WEB_QTYPE_REDIRECT = {"A", "AAAA"}
-
-
-async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
-    """
-    Main DNS query resolver.
-    Checks rules, manages caching, and forwards if clean.
-    
-    Block redirect behaviour:
-    - If the blocked query is an A/AAAA type for a public domain, we resolve
-      it to the Pi's own IP (BLOCK_REDIRECT_IP) so that HTTP/HTTPS traffic
-      lands on ZeroSink's web server and receives a themed blockpage.
-    - Non-web infrastructure queries (AAAA-only, MX, TXT, SRV …) continue
-      to receive a standard sinkhole (0.0.0.0 / NXDOMAIN) to avoid browsers
-      hanging with infinite loading spinners.
-    """
-    start_time = time.time()
-    try:
-        record = dnslib.DNSRecord.parse(data)
-    except Exception as e:
-        logger.warning(f"Could not parse DNS query from {client_ip}: {e}")
-        return None
-
-    if not record.questions:
-        return None
-
-    q = record.questions[0]
-    qname = str(q.qname).strip('.').lower()
-    qtype_str = str(dnslib.QTYPE.get(q.qtype))
-    
-    # 1. Resolve client group
-    group_id, group_name, client_name = get_client_info(client_ip)
-    
-    # 2. Check cache first
-    cache_key = (q.qtype, qname, group_id)
-    now = time.time()
+def check_dns_cache(cache_key: tuple, record: dnslib.DNSRecord, now: float) -> tuple[bytes, str]:
+    """Check the DNS cache and return the response and status if found."""
     if cache_key in DNS_CACHE:
         cached_data, expire_time, is_blocked = DNS_CACHE[cache_key]
         if now < expire_time:
@@ -823,27 +789,13 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
             
             # Log cached transaction
             status = "Blocked (Cached)" if is_blocked else "Allowed (Cached)"
-            reply_time = (time.time() - start_time) * 1000.0
-            log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
-            return reply_bytes
+            return reply_bytes, status
         else:
             del DNS_CACHE[cache_key]
+    return None, None
 
-    # Intercept Local DNS Records (A/AAAA)
-    if qname in LOCAL_DNS_CACHE:
-        records_for_domain = LOCAL_DNS_CACHE[qname]
-        if qtype_str in records_for_domain and records_for_domain[qtype_str]:
-            reply_bytes = create_local_dns_response(record, records_for_domain[qtype_str], qtype_str)
-            status = "Allowed (Local DNS)"
-            DNS_CACHE[cache_key] = (reply_bytes, now + 300, False)
-            reply_time = (time.time() - start_time) * 1000.0
-            log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
-            return reply_bytes
-
-    # 3. Form domain match hierarchy
-    domains_to_check = get_domains_to_check(qname)
-    
-    # 4. Check custom rules
+def evaluate_domain_rules(group_id: int, qname: str, domains_to_check: list) -> tuple[str, str]:
+    """Evaluates custom rules, whitelists, parental controls, and adlists."""
     custom_rules = CUSTOM_RULES_CACHE.get(group_id, {"allow": set(), "deny": set(), "allow_regex": [], "deny_regex": []})
     
     # Custom Whitelist Rule Check (exact & regex)
@@ -860,7 +812,6 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
                 break
                 
     status = None
-    reply_bytes = None
     # Track the type of block for blockpage context
     block_reason_type = None  # "custom" | "schedule" | None
     
@@ -901,6 +852,99 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
                     status = "Blocked"
                     block_reason_type = "custom"
 
+    return status, block_reason_type
+
+async def forward_to_upstream(data: bytes, protocol: str, record: dnslib.DNSRecord, cache_key: tuple, now: float) -> tuple[bytes, str]:
+    """Forwards a DNS query to an upstream provider and updates the cache."""
+    status = "Allowed (Forwarded)"
+
+    # Use DoH for all providers except 'custom' (which uses plain UDP/TCP)
+    active_provider = UPSTREAM_DNS_PROVIDER_CACHE
+    if active_provider == "custom":
+        if protocol == "UDP":
+            reply_bytes = await forward_dns_udp(data)
+        else:
+            reply_bytes = await forward_dns_tcp(data)
+    else:
+        reply_bytes = await forward_dns_doh(data, provider_key=active_provider)
+
+    if reply_bytes:
+        # Parse answer and extract TTL for caching
+        try:
+            reply_record = dnslib.DNSRecord.parse(reply_bytes)
+            ttl = get_min_ttl(reply_record)
+            DNS_CACHE[cache_key] = (reply_bytes, now + ttl, False)
+        except Exception:
+            pass
+    else:
+        # Server failure to forward
+        reply = record.reply()
+        reply.header.rcode = dnslib.RCODE.SERVFAIL
+        reply_bytes = reply.pack()
+        status = "Failed (Upstream Timeout)"
+
+    return reply_bytes, status
+
+_WEB_QTYPE_REDIRECT = {"A", "AAAA"}
+
+
+async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
+    """
+    Main DNS query resolver.
+    Checks rules, manages caching, and forwards if clean.
+
+    Block redirect behaviour:
+    - If the blocked query is an A/AAAA type for a public domain, we resolve
+      it to the Pi's own IP (BLOCK_REDIRECT_IP) so that HTTP/HTTPS traffic
+      lands on ZeroSink's web server and receives a themed blockpage.
+    - Non-web infrastructure queries (AAAA-only, MX, TXT, SRV …) continue
+      to receive a standard sinkhole (0.0.0.0 / NXDOMAIN) to avoid browsers
+      hanging with infinite loading spinners.
+    """
+    start_time = time.time()
+    try:
+        record = dnslib.DNSRecord.parse(data)
+    except Exception as e:
+        logger.warning(f"Could not parse DNS query from {client_ip}: {e}")
+        return None
+
+    if not record.questions:
+        return None
+
+    q = record.questions[0]
+    qname = str(q.qname).strip('.').lower()
+    qtype_str = str(dnslib.QTYPE.get(q.qtype))
+
+    # 1. Resolve client group
+    group_id, group_name, client_name = get_client_info(client_ip)
+
+    # 2. Check cache first
+    cache_key = (q.qtype, qname, group_id)
+    now = time.time()
+    reply_bytes, status = check_dns_cache(cache_key, record, now)
+    if reply_bytes:
+        reply_time = (time.time() - start_time) * 1000.0
+        log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
+        return reply_bytes
+
+    # Intercept Local DNS Records (A/AAAA)
+    if qname in LOCAL_DNS_CACHE:
+        records_for_domain = LOCAL_DNS_CACHE[qname]
+        if qtype_str in records_for_domain and records_for_domain[qtype_str]:
+            reply_bytes = create_local_dns_response(record, records_for_domain[qtype_str], qtype_str)
+            status = "Allowed (Local DNS)"
+            DNS_CACHE[cache_key] = (reply_bytes, now + 300, False)
+            reply_time = (time.time() - start_time) * 1000.0
+            log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
+            return reply_bytes
+
+    # 3. Form domain match hierarchy
+    domains_to_check = get_domains_to_check(qname)
+
+    # 4. Check custom rules and adlists
+    status, block_reason_type = evaluate_domain_rules(group_id, qname, domains_to_check)
+    reply_bytes = None
+
     # 5. Handle block
     if status and status.startswith("Blocked"):
         # Determine whether this is a web-browser query that can receive a
@@ -930,33 +974,9 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
             DNS_CACHE[cache_key] = (reply_bytes, now + 300, True)
     else:
         # 6. Forward to upstream
-        if not status:
-            status = "Allowed (Forwarded)"
-
-        # Use DoH for all providers except 'custom' (which uses plain UDP/TCP)
-        active_provider = UPSTREAM_DNS_PROVIDER_CACHE
-        if active_provider == "custom":
-            if protocol == "UDP":
-                reply_bytes = await forward_dns_udp(data)
-            else:
-                reply_bytes = await forward_dns_tcp(data)
-        else:
-            reply_bytes = await forward_dns_doh(data, provider_key=active_provider)
-            
-        if reply_bytes:
-            # Parse answer and extract TTL for caching
-            try:
-                reply_record = dnslib.DNSRecord.parse(reply_bytes)
-                ttl = get_min_ttl(reply_record)
-                DNS_CACHE[cache_key] = (reply_bytes, now + ttl, False)
-            except Exception:
-                pass
-        else:
-            # Server failure to forward
-            reply = record.reply()
-            reply.header.rcode = dnslib.RCODE.SERVFAIL
-            reply_bytes = reply.pack()
-            status = "Failed (Upstream Timeout)"
+        reply_bytes, status_fwd = await forward_to_upstream(data, protocol, record, cache_key, now)
+        if not status or status_fwd == "Failed (Upstream Timeout)":
+            status = status_fwd
 
     # Log query
     reply_time = (time.time() - start_time) * 1000.0
