@@ -2,6 +2,11 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.2] - 2026-07-03
+
+### Changed
+- Refactored `resolve_dns` function in `backend/dns_engine.py` for improved readability and maintainability. Logic for checking the DNS cache, evaluating custom domain rules, and forwarding requests to upstream DNS providers was extracted into smaller helper functions (`check_dns_cache`, `evaluate_domain_rules`, `forward_to_upstream`).
+
 ## [1.3.1] - 2026-06-30
 
 ### Changed
