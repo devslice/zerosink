@@ -2,6 +2,12 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.2] - 2026-07-03
+
+### Changed
+
+- **Code Health**: Removed unused `sys` import in `backend/main.py`.
+
 ## [1.3.1] - 2026-06-30
 
 ### Changed
