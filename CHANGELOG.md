@@ -2,6 +2,12 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.2] - 2026-06-30
+
+### Added
+
+- **Database Tests**: Added a comprehensive test suite for `backend/database.py` in `tests/test_database.py`. The suite validates SQLite configurations, bcrypt password hashing, automatic schema migrations, and initial data seeding (including default user, group, and adlists setups), filling a major gap in test coverage and providing a safety net for future database changes.
+
 ## [1.3.1] - 2026-06-30
 
 ### Changed
