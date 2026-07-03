@@ -485,6 +485,15 @@ def _domain_matches_pattern(domain: str, pattern: str) -> bool:
         return domain == pattern or domain.endswith("." + pattern)
 
 
+def _matches_any_pattern(domains: list, patterns: list) -> bool:
+    """Check if any domain in the list matches any of the given patterns."""
+    for d in domains:
+        for p in patterns:
+            if _domain_matches_pattern(d, p):
+                return True
+    return False
+
+
 def is_domain_in_category(category: str, app_name: str, domains: list) -> bool:
     """Check if any of the checked domains match the specified category/app.
     Supports wildcard patterns prefixed with '*.'"""
@@ -496,17 +505,12 @@ def is_domain_in_category(category: str, app_name: str, domains: list) -> bool:
     if app_name != "all":
         if app_name in cat_apps:
             target_patterns = cat_apps[app_name]
-            for d in domains:
-                for p in target_patterns:
-                    if _domain_matches_pattern(d, p):
-                        return True
+            return _matches_any_pattern(domains, target_patterns)
         return False
         
-    for app, target_patterns in cat_apps.items():
-        for d in domains:
-            for p in target_patterns:
-                if _domain_matches_pattern(d, p):
-                    return True
+    for target_patterns in cat_apps.values():
+        if _matches_any_pattern(domains, target_patterns):
+            return True
                     
     return False
 
