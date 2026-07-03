@@ -2,6 +2,12 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.4] - 2026-07-03
+
+### Fixed
+
+- **🔒 Reset Parental Controls State on Logout**: Fixed an issue where the parental controls state (`parentalGroups`, `parentalAppBlocks`, `selectedParentalGroupId`, and `downtimeSchedules`) was not cleared in the frontend during user logout or when a session expired. As a result, the old state remained active in browser memory. During transitions (such as rendering the login panel), rendering-related events triggered programmatic checkbox check modifications that fired the `toggleAppBlock` API handler without credentials, displaying a "Failed updating app block: Not authenticated" error toast.
+
 ## [1.3.3] - 2026-07-03
 
 ### Fixed
