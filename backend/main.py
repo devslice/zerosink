@@ -1395,7 +1395,6 @@ def perform_system_update(version: str, db_path: str):
     import shutil
     import tempfile
     import subprocess
-    import sys
     
     logger.info(f"Starting system update to version {version}...")
     try:
