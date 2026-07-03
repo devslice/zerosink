@@ -275,9 +275,17 @@ async def serve_dashboard(request: Request):
         return HTMLResponse(content=_build_blockpage(host, reason), status_code=200)
 
     static_file = os.path.join(BASE_DIR, "static", "index.html")
-    if os.path.exists(static_file):
-        with open(static_file, "r", encoding="utf-8") as f:
-            return f.read()
+
+    def _read_static_file():
+        if os.path.exists(static_file):
+            with open(static_file, "r", encoding="utf-8") as f:
+                return f.read()
+        return None
+
+    content = await asyncio.to_thread(_read_static_file)
+    if content is not None:
+        return content
+
     return HTMLResponse(
         content="<h3>ZeroSink index.html not found! Ensure static/index.html is created.</h3>",
         status_code=404
