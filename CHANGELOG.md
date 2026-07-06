@@ -2,6 +2,12 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.6] - 2026-07-06
+
+### Changed
+
+- **Performance Optimization**: Replaced the nested `fetchmany` loop pattern with direct cursor iteration in the configuration export logic for improved loop efficiency and cleaner code.
+
 ## [1.3.1] - 2026-06-30
 
 ### Changed

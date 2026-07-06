@@ -1244,48 +1244,44 @@ async def export_configuration(current_user: dict = Depends(get_current_user)):
         yield '  "groups": [\n'
         cursor.execute("SELECT id, name, description FROM groups")
         first = True
-        while rows := cursor.fetchmany(100):
-            for row in rows:
-                if not first:
-                    yield ",\n"
-                first = False
-                yield f'    {json.dumps(dict(row))}'
+        for row in cursor:
+            if not first:
+                yield ",\n"
+            first = False
+            yield f'    {json.dumps(dict(row))}'
         yield "\n  ],\n"
         
         # 2. Clients
         yield '  "clients": [\n'
         cursor.execute("SELECT id, group_id, ip_or_cidr, name FROM clients")
         first = True
-        while rows := cursor.fetchmany(100):
-            for row in rows:
-                if not first:
-                    yield ",\n"
-                first = False
-                yield f'    {json.dumps(dict(row))}'
+        for row in cursor:
+            if not first:
+                yield ",\n"
+            first = False
+            yield f'    {json.dumps(dict(row))}'
         yield "\n  ],\n"
         
         # 3. Adlists
         yield '  "adlists": [\n'
         cursor.execute("SELECT id, group_id, name, url, enabled FROM adlists")
         first = True
-        while rows := cursor.fetchmany(100):
-            for row in rows:
-                if not first:
-                    yield ",\n"
-                first = False
-                yield f'    {json.dumps(dict(row))}'
+        for row in cursor:
+            if not first:
+                yield ",\n"
+            first = False
+            yield f'    {json.dumps(dict(row))}'
         yield "\n  ],\n"
         
         # 4. Custom Rules
         yield '  "custom_rules": [\n'
         cursor.execute("SELECT id, group_id, domain, type, enabled FROM custom_rules")
         first = True
-        while rows := cursor.fetchmany(100):
-            for row in rows:
-                if not first:
-                    yield ",\n"
-                first = False
-                yield f'    {json.dumps(dict(row))}'
+        for row in cursor:
+            if not first:
+                yield ",\n"
+            first = False
+            yield f'    {json.dumps(dict(row))}'
         yield "\n  ]\n"
         
         yield "}\n"
