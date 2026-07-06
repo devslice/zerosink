@@ -2,6 +2,13 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.6] - 2026-07-06
+
+### Added
+
+- **🧪 Unit Tests for JWT Secret Loading**: Added a comprehensive test suite for `_load_or_create_jwt_secret` in `tests/test_config.py` using `pytest` and `unittest.mock` to verify environment fallback, file reading, empty file generation, and non-existent file handling.
+- **🔒 Git Ignore update**: Updated `.gitignore` to ignore the dynamically generated local JWT secret file `data/.jwt_secret`.
+
 ## [1.3.5] - 2026-07-03
 
 ### Added
