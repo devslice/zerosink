@@ -2,6 +2,17 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.10] - 2026-12-10
+
+### Fixed
+
+- **🧭 Tab & Subtab Persistence Across Browser Refresh (`static/index.html`)**:
+  - Persisted `activeTab` via URL hash (`#dashboard`, `#logs`, `#groups`, `#parental`, `#settings`, `#guide`) and `localStorage` (`zerosink_active_tab`), plus `activeGroupSubTab` (`zerosink_group_subtab`), so refreshing the browser keeps you on the current page instead of resetting to the Dashboard.
+  - Added `loadTabData()` and tab-aware initialization in `initApp()` so refreshing directly onto `Settings`, `Query Log`, or `Group Manager` immediately loads that tab's data (including `loadSettings()`).
+- **🛠️ Settings Page Glitches & FOUC (`static/index.html`)**:
+  - Fixed an Alpine.js `TypeError` on the Settings **Upstream DNS Provider** card where `provider.doh_url.replace('https://', '')` threw on the `custom` provider (`doh_url: null`).
+  - Added `x-cloak` to the `dashboard`, `logs`, `groups`, and `settings` tab containers (matching `parental` and `guide`) to prevent brief multi-tab layout flashes during page load/refresh.
+
 ## [1.3.9] - 2026-12-10
 
 ### Added
