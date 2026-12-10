@@ -1,6 +1,8 @@
 import os
+import re
 import time
 import json
+import sqlite3
 import logging
 import asyncio
 import socket
@@ -11,23 +13,36 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from backend.config import BASE_DIR, WEB_HOST, WEB_PORT, DEFAULT_ADMIN_USER, VERSION, UPSTREAM_DNS, UPSTREAM_DNS_PROVIDER
+from backend.config import BASE_DIR, DB_PATH, WEB_HOST, WEB_PORT, DEFAULT_ADMIN_USER, VERSION, UPSTREAM_DNS, UPSTREAM_DNS_PROVIDER
 from backend.database import get_db_connection, init_db, hash_password
 from backend.auth import (
-    get_current_user, 
-    create_access_token, 
+    get_current_user,
+    create_access_token,
     verify_password,
     create_temp_token,
-    verify_token
+    verify_token,
+    check_auth_rate_limit,
+    record_auth_failure,
+    clear_auth_failures,
+    verify_temp_token_usable,
+    record_temp_token_failure,
+    consume_temp_token,
 )
 import pyotp
-from backend.lists import compile_all_groups, compile_group_lists
+from backend.lists import (
+    compile_all_groups,
+    compile_group_lists,
+    CURATED_BLOCKLIST_CATALOG,
+    validate_adlist_url,
+)
 from backend.dns_engine import (
-    start_dns_servers, 
-    reload_clients_cache, 
+    start_dns_servers,
+    reload_clients_cache,
     reload_custom_rules_cache,
+    reload_local_dns_cache,
+    reload_dns_shield_settings,
     DNS_CACHE,
-    flush_dns_cache
+    flush_dns_cache,
 )
 from backend.dhcp_engine import start_dhcp_server, stop_dhcp_server
 
@@ -122,14 +137,32 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# Enable CORS for cross-origin client access
+# Restrict CORS to same-origin and private LAN hosts (Bearer tokens are used, no cross-site cookies)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|zerosink\.local|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$",
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """Attach baseline browser security headers to all HTTP responses."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=(), payment=(), usb=()")
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+    )
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 # Pydantic Schemas
 class LoginRequest(BaseModel):
@@ -183,6 +216,13 @@ class CustomRuleCreate(BaseModel):
     domain: str
     type: str  # 'allow' or 'deny'
     is_regex: Optional[int] = 0
+    replace_existing: Optional[bool] = False
+
+
+class DNSShieldSettingsUpdate(BaseModel):
+    cname_cloaking_enabled: bool = True
+    block_doh_canary: bool = True
+    safesearch_enabled: bool = False
 
 class SettingsUpdate(BaseModel):
     upstream_dns: str
@@ -505,45 +545,44 @@ async def serve_manifest():
 
 @app.get("/sw.js")
 async def serve_sw():
-    """Serve the PWA Service Worker."""
+    """Serve the PWA Service Worker (network-first for app shell, bypasses API calls)."""
     sw_code = """
-const CACHE_NAME = 'zerosink-v1';
+const CACHE_NAME = 'zerosink-v2';
 const ASSETS = [
   '/',
-  '/manifest.json'
+  '/manifest.json',
+  '/logo.svg'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => {
-      return cache.addAll(ASSETS);
-    }).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys => {
-      return Promise.all(
-        keys.map(key => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches.keys().then(keys => Promise.all(
+      keys.map(key => key !== CACHE_NAME ? caches.delete(key) : Promise.resolve())
+    )).then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+    return;
+  }
   event.respondWith(
-    caches.match(event.request).then(cachedResponse => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(event.request).catch(() => {});
-    })
+    fetch(event.request)
+      .then(networkResponse => {
+        if (networkResponse && networkResponse.ok && ASSETS.includes(url.pathname)) {
+          const clone = networkResponse.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+        }
+        return networkResponse;
+      })
+      .catch(() => caches.match(event.request).then(cached => cached || new Response('Offline', { status: 503 })))
   );
 });
 """
@@ -551,148 +590,172 @@ self.addEventListener('fetch', event => {
     return Response(content=sw_code, media_type="application/javascript")
 
 
+def _client_rate_key(request: Request, suffix: str = "") -> str:
+    ip = (request.client.host if request and request.client else "unknown")
+    return f"{ip}:{suffix}" if suffix else ip
+
+
 # --- Authentication Endpoints ---
 
 @app.post("/api/auth/login")
-async def login(req: LoginRequest):
-    """Stateless login endpoint. Returns JWT access token, 2FA challenge, or setup requirement."""
+async def login(req: LoginRequest, request: Request):
+    """Stateless login endpoint with brute-force rate limiting."""
+    rate_key = _client_rate_key(request, "login")
+    check_auth_rate_limit(rate_key)
+
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT password_hash, totp_secret, totp_enabled FROM users WHERE username = ?", (req.username,))
     row = cursor.fetchone()
-    
+
     if not row or not verify_password(req.password, row["password_hash"]):
         conn.close()
+        record_auth_failure(rate_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password"
         )
-        
+
+    clear_auth_failures(rate_key)
+
     # Check if initial setup is completed
     cursor.execute("SELECT value FROM settings WHERE key = 'initial_setup_completed'")
     setup_row = cursor.fetchone()
     conn.close()
-    
+
     initial_setup_completed = setup_row["value"] if setup_row else "1"
-    
+
     if initial_setup_completed == "0":
-        # Generate temporary token for setup
         temp_token = create_temp_token(data={"sub": req.username})
         return {
             "require_setup": True,
             "temp_token": temp_token,
             "message": "Initial setup required (password change and optional 2FA)"
         }
-        
+
     if row["totp_enabled"]:
-        # Generate temporary 2FA token
         temp_token = create_temp_token(data={"sub": req.username})
         return {
             "require_2fa": True,
             "temp_token": temp_token,
             "message": "Two-factor authentication code required"
         }
-        
+
     token = create_access_token(data={"sub": req.username})
     return {"access_token": token, "token_type": "bearer"}
 
 @app.post("/api/auth/complete-setup")
-async def complete_setup(req: CompleteSetupRequest):
-    """Completes the initial setup (updating password and/or enabling 2FA)."""
+async def complete_setup(req: CompleteSetupRequest, request: Request):
+    """Completes the initial setup (updating password, optional 2FA, and curated protection lists)."""
+    rate_key = _client_rate_key(request, "setup")
+    check_auth_rate_limit(rate_key)
+
     payload = verify_token(req.temp_token)
-    if not payload or payload.get("type") != "2fa_temp":
+    if not payload or not verify_temp_token_usable(payload):
+        record_auth_failure(rate_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired temporary session token"
         )
-        
+
+    if req.new_password and len(req.new_password) < 8:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be at least 8 characters long."
+        )
+
     username = payload["sub"]
-    
+
     conn = get_db_connection()
     cursor = conn.cursor()
-    
+
     # 1. Update Password if provided
     if req.new_password:
         hashed = hash_password(req.new_password)
         cursor.execute("UPDATE users SET password_hash = ? WHERE username = ?", (hashed, username))
-        
+
     # 2. Setup 2FA if provided
     if req.totp_secret and req.totp_code:
         totp = pyotp.TOTP(req.totp_secret)
-        if not totp.verify(req.totp_code):
+        if not totp.verify(req.totp_code, valid_window=1):
             conn.close()
+            record_temp_token_failure(payload)
+            record_auth_failure(rate_key)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid 2FA verification code. Please scan the QR code again."
             )
         cursor.execute("UPDATE users SET totp_secret = ?, totp_enabled = 1 WHERE username = ?", (req.totp_secret, username))
-        
-    # 3. Add Selected Curated Blocklists
+
+    # 3. Add Selected Curated Blocklists from canonical catalogue
     trigger_compile = False
     if req.selected_lists:
-        CURATED_BLOCKLISTS = {
-            "malware": {
-                "name": "URLhaus Malicious Domains",
-                "url": "https://urlhaus.abuse.ch/downloads/hostfile/"
-            },
-            "tracking": {
-                "name": "EasyPrivacy Tracking Blocklist",
-                "url": "https://v.firebog.net/hosts/Easyprivacy.txt"
-            }
-        }
+        catalog_by_key = {item["key"]: item for item in CURATED_BLOCKLIST_CATALOG}
         for list_key in req.selected_lists:
-            if list_key in CURATED_BLOCKLISTS:
-                info = CURATED_BLOCKLISTS[list_key]
+            if list_key in catalog_by_key:
+                info = catalog_by_key[list_key]
                 cursor.execute("SELECT id FROM adlists WHERE group_id = 1 AND url = ?", (info["url"],))
                 if not cursor.fetchone():
-                    cursor.execute("INSERT INTO adlists (group_id, name, url, enabled) VALUES (1, ?, ?, 1)", 
-                                   (info["name"], info["url"]))
+                    cursor.execute(
+                        "INSERT INTO adlists (group_id, name, url, enabled) VALUES (1, ?, ?, 1)",
+                        (info["name"], info["url"]),
+                    )
                     trigger_compile = True
 
     # 4. Mark setup as completed
     cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('initial_setup_completed', '1')")
     conn.commit()
     conn.close()
-    
-    # Trigger background list compilation if new lists were added
-    if trigger_compile:
-        asyncio.create_task(asyncio.to_thread(compile_all_groups))
-        
+
+    consume_temp_token(payload)
+    clear_auth_failures(rate_key)
+
+    # Always compile lists on initial setup completion so default + selected lists are active immediately
+    asyncio.create_task(asyncio.to_thread(compile_all_groups))
+
     # Issue final JWT access token
     token = create_access_token(data={"sub": username})
     return {"access_token": token, "token_type": "bearer", "status": "success"}
 
 @app.post("/api/auth/verify-2fa")
-async def verify_2fa(req: Verify2FARequest):
-    """Verifies a 2FA TOTP code using the temporary token."""
+async def verify_2fa(req: Verify2FARequest, request: Request):
+    """Verifies a 2FA TOTP code using the attempt-bounded temporary token."""
+    rate_key = _client_rate_key(request, "2fa")
+    check_auth_rate_limit(rate_key)
+
     payload = verify_token(req.temp_token)
-    if not payload or payload.get("type") != "2fa_temp":
+    if not payload or not verify_temp_token_usable(payload):
+        record_auth_failure(rate_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired temporary session token"
+            detail="Invalid or expired temporary session token. Please sign in again."
         )
-        
+
     username = payload["sub"]
-    
+
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT totp_secret, totp_enabled FROM users WHERE username = ?", (username,))
     row = cursor.fetchone()
     conn.close()
-    
+
     if not row or not row["totp_enabled"] or not row["totp_secret"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Two-factor authentication is not configured for this user"
         )
-        
+
     totp = pyotp.TOTP(row["totp_secret"])
-    if not totp.verify(req.code):
+    if not totp.verify(req.code.strip(), valid_window=1):
+        record_temp_token_failure(payload)
+        record_auth_failure(rate_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid two-factor authentication code"
         )
-        
+
+    consume_temp_token(payload)
+    clear_auth_failures(rate_key)
     token = create_access_token(data={"sub": username})
     return {"access_token": token, "token_type": "bearer"}
 
@@ -768,24 +831,30 @@ async def disable_2fa(req: Disable2FARequest, current_user: dict = Depends(get_c
 @app.post("/api/auth/change-password")
 async def change_password(req: PasswordChangeRequest, current_user: dict = Depends(get_current_user)):
     """Allows authenticated admin to change their password."""
+    if len(req.new_password) < 8:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be at least 8 characters long."
+        )
+
     username = current_user["sub"]
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT id, password_hash FROM users WHERE username = ?", (username,))
     row = cursor.fetchone()
-    
+
     if not row or not verify_password(req.old_password, row["password_hash"]):
         conn.close()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Incorrect current password"
         )
-        
+
     new_hash = hash_password(req.new_password)
     cursor.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_hash, row["id"]))
     conn.commit()
     conn.close()
-    
+
     return {"status": "success", "message": "Password changed successfully"}
 
 
@@ -809,16 +878,15 @@ def get_local_ip() -> str:
     return IP
 
 def get_system_stats():
-    """Retrieve process and OS stats for Raspberry Pi / Windows."""
+    """Retrieve process and OS stats for Raspberry Pi / Linux / Windows."""
     db_size = 0
-    if os.path.exists(DB_PATH := os.path.join(BASE_DIR, "zerosink.db")):
+    if os.path.exists(DB_PATH):
         db_size = os.path.getsize(DB_PATH)
-        
+
     process_ram_mb = 0.0
     system_ram_pct = 0.0
     cpu_pct = 0.0
-    
-    # Process memory RSS (Linux/ProcFS)
+
     if os.path.exists('/proc/self/status'):
         try:
             with open('/proc/self/status', 'r') as f:
@@ -828,8 +896,7 @@ def get_system_stats():
                         break
         except Exception:
             pass
-            
-    # System RAM (Linux/ProcFS)
+
     if os.path.exists('/proc/meminfo'):
         try:
             mem_total = 0
@@ -844,15 +911,59 @@ def get_system_stats():
                 system_ram_pct = ((mem_total - mem_available) / mem_total) * 100.0
         except Exception:
             pass
-            
-    # CPU Load (Linux/ProcFS)
+    elif os.name == 'nt':
+        # Windows fallback via Win32 GlobalMemoryStatusEx & GetProcessMemoryInfo
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", wintypes.DWORD),
+                    ("dwMemoryLoad", wintypes.DWORD),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            stat = MEMORYSTATUSEX()
+            stat.dwLength = ctypes.sizeof(stat)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+                system_ram_pct = float(stat.dwMemoryLoad)
+
+            class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+                _fields_ = [
+                    ("cb", wintypes.DWORD),
+                    ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                ]
+
+            pmc = PROCESS_MEMORY_COUNTERS()
+            pmc.cb = ctypes.sizeof(pmc)
+            handle = ctypes.windll.kernel32.GetCurrentProcess()
+            if ctypes.windll.psapi.GetProcessMemoryInfo(handle, ctypes.byref(pmc), pmc.cb):
+                process_ram_mb = pmc.WorkingSetSize / (1024.0 * 1024.0)
+        except Exception:
+            pass
+
     if os.path.exists('/proc/loadavg'):
         try:
             with open('/proc/loadavg', 'r') as f:
-                cpu_pct = (float(f.read().split()[0]) * 100.0) / os.cpu_count()
+                cpu_pct = (float(f.read().split()[0]) * 100.0) / (os.cpu_count() or 1)
         except Exception:
             pass
-            
+
     return {
         "db_size_bytes": db_size,
         "process_ram_mb": round(process_ram_mb, 2),
@@ -870,24 +981,34 @@ async def stats_summary(current_user: dict = Depends(get_current_user)):
     """Fetch aggregated statistics and historical logs for dashboard charts."""
     conn = get_db_connection()
     cursor = conn.cursor()
-    
+
     # 24 Hours Totals
     cursor.execute("""
         SELECT 
             COUNT(*) as total,
             SUM(CASE WHEN status LIKE 'Blocked%' THEN 1 ELSE 0 END) as blocked,
             SUM(CASE WHEN status LIKE 'Allowed (Whitelist)%' THEN 1 ELSE 0 END) as whitelisted,
-            SUM(CASE WHEN status LIKE 'Allowed (Forwarded)%' OR status LIKE 'Allowed (Cached)%' THEN 1 ELSE 0 END) as allowed
+            SUM(CASE WHEN status LIKE '%(Cached)%' THEN 1 ELSE 0 END) as cached,
+            SUM(CASE WHEN status LIKE 'Allowed%' THEN 1 ELSE 0 END) as allowed
         FROM query_logs 
         WHERE datetime(timestamp) >= datetime('now', '-24 hours')
     """)
     totals = dict(cursor.fetchone())
-    
+
     total = totals.get("total") or 0
     blocked = totals.get("blocked") or 0
     allowed = totals.get("allowed") or 0
     whitelisted = totals.get("whitelisted") or 0
+    cached = totals.get("cached") or 0
     block_rate = round((blocked / total * 100.0), 1) if total > 0 else 0.0
+    cache_hit_rate = round((cached / total * 100.0), 1) if total > 0 else 0.0
+
+    # Compiled blocklist coverage
+    cursor.execute("SELECT COUNT(DISTINCT domain) as cnt FROM compiled_blocks")
+    compiled_domains = (cursor.fetchone()["cnt"] or 0)
+
+    cursor.execute("SELECT COUNT(*) as cnt FROM adlists WHERE enabled = 1")
+    active_adlists = (cursor.fetchone()["cnt"] or 0)
     
     # Query history grouped by hour (for charts)
     cursor.execute("""
@@ -952,7 +1073,11 @@ async def stats_summary(current_user: dict = Depends(get_current_user)):
             "blocked_queries": blocked,
             "allowed_queries": allowed,
             "whitelisted_queries": whitelisted,
-            "block_rate_percent": block_rate
+            "cached_queries": cached,
+            "cache_hit_rate_percent": cache_hit_rate,
+            "block_rate_percent": block_rate,
+            "compiled_domains": compiled_domains,
+            "active_adlists": active_adlists,
         },
         "history": history,
         "top_allowed": top_allowed,
@@ -967,42 +1092,54 @@ async def stats_summary(current_user: dict = Depends(get_current_user)):
 
 @app.get("/api/logs")
 async def get_logs(
-    limit: int = 100, 
+    limit: int = Query(100, ge=1, le=1000),
     status_filter: Optional[str] = Query(None, alias="status"),
     search: Optional[str] = None,
     current_user: dict = Depends(get_current_user)
 ):
-    """Retrieve recent query logs with pagination and filters."""
+    """Retrieve recent query logs with bounded pagination and filters."""
     conn = get_db_connection()
     cursor = conn.cursor()
-    
+
     query = "SELECT id, timestamp, client_ip, client_name, domain, query_type, status, group_name, reply_time_ms FROM query_logs WHERE 1=1"
     params = []
-    
+
     if status_filter:
         if status_filter == "Blocked":
             query += " AND status LIKE 'Blocked%'"
         elif status_filter == "Allowed":
             query += " AND status LIKE 'Allowed%'"
-            
+
     if search:
         query += " AND (domain LIKE ? OR client_ip LIKE ? OR client_name LIKE ?)"
         params.extend([f"%{search}%", f"%{search}%", f"%{search}%"])
-        
+
     query += " ORDER BY id DESC LIMIT ?"
     params.append(limit)
-    
+
     cursor.execute(query, params)
     logs = [dict(row) for row in cursor.fetchall()]
     conn.close()
     return logs
 
 
+@app.delete("/api/logs")
+async def clear_logs(current_user: dict = Depends(get_current_user)):
+    """Clear all stored DNS query logs."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM query_logs")
+    deleted = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return {"status": "success", "deleted": deleted}
+
+
 # --- Group Management Endpoints ---
 
 @app.get("/api/groups")
 async def get_groups(current_user: dict = Depends(get_current_user)):
-    """List all groups with counts of clients, adlists, and custom rules."""
+    """List all groups with counts of clients, adlists, custom rules, and compiled domains."""
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
@@ -1010,7 +1147,8 @@ async def get_groups(current_user: dict = Depends(get_current_user)):
             g.id, g.name, g.description,
             (SELECT COUNT(*) FROM clients WHERE group_id = g.id) as client_count,
             (SELECT COUNT(*) FROM adlists WHERE group_id = g.id) as adlist_count,
-            (SELECT COUNT(*) FROM custom_rules WHERE group_id = g.id) as rule_count
+            (SELECT COUNT(*) FROM custom_rules WHERE group_id = g.id) as rule_count,
+            (SELECT COUNT(*) FROM compiled_blocks WHERE group_id = g.id) as compiled_domain_count
         FROM groups g
     """)
     groups = [dict(row) for row in cursor.fetchall()]
@@ -1019,28 +1157,34 @@ async def get_groups(current_user: dict = Depends(get_current_user)):
 
 @app.post("/api/groups")
 async def create_group(group: GroupCreate, current_user: dict = Depends(get_current_user)):
-    """Create a new block group."""
+    """Create a new block group after validating any selected adlist URLs."""
+    validated_lists = []
+    if group.selected_lists:
+        for lst in group.selected_lists:
+            try:
+                clean_url = validate_adlist_url(lst.url)
+                validated_lists.append((lst.name.strip() or "Custom List", clean_url))
+            except ValueError as ve:
+                raise HTTPException(status_code=400, detail=str(ve))
+
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute("INSERT INTO groups (name, description) VALUES (?, ?)", (group.name, group.description))
+        cursor.execute("INSERT INTO groups (name, description) VALUES (?, ?)", (group.name.strip(), group.description))
         group_id = cursor.lastrowid
-        
-        # Insert selected adlists
-        if group.selected_lists:
-            for lst in group.selected_lists:
+
+        if validated_lists:
+            for lname, lurl in validated_lists:
                 cursor.execute(
                     "INSERT INTO adlists (group_id, name, url, enabled) VALUES (?, ?, ?, 1)",
-                    (group_id, lst.name, lst.url.strip())
+                    (group_id, lname, lurl)
                 )
             conn.commit()
-            
-            # Trigger background compile for this new group
             asyncio.create_task(asyncio.to_thread(compile_group_lists, group_id))
         else:
             conn.commit()
-            
-        return {"status": "success", "id": group_id, "name": group.name}
+
+        return {"status": "success", "id": group_id, "name": group.name.strip()}
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=400, detail="Group name already exists")
     finally:
@@ -1081,17 +1225,26 @@ async def get_group_details(group_id: int, current_user: dict = Depends(get_curr
         
     cursor.execute("SELECT id, name, ip_or_cidr FROM clients WHERE group_id = ?", (group_id,))
     clients = [dict(row) for row in cursor.fetchall()]
-    
-    cursor.execute("SELECT id, name, url, enabled FROM adlists WHERE group_id = ?", (group_id,))
+
+    cursor.execute(
+        "SELECT id, name, url, enabled, domain_count, last_updated, last_error FROM adlists WHERE group_id = ?",
+        (group_id,),
+    )
     adlists = [dict(row) for row in cursor.fetchall()]
-    
+
     cursor.execute("SELECT id, domain, type, enabled, is_regex FROM custom_rules WHERE group_id = ?", (group_id,))
     rules = [dict(row) for row in cursor.fetchall()]
-    
+
+    cursor.execute("SELECT COUNT(*) as cnt FROM compiled_blocks WHERE group_id = ?", (group_id,))
+    compiled_domain_count = cursor.fetchone()["cnt"] or 0
+
     conn.close()
-    
+
+    group_dict = dict(group)
+    group_dict["compiled_domain_count"] = compiled_domain_count
+
     return {
-        "group": dict(group),
+        "group": group_dict,
         "clients": clients,
         "adlists": adlists,
         "rules": rules
@@ -1102,18 +1255,27 @@ async def get_group_details(group_id: int, current_user: dict = Depends(get_curr
 
 @app.post("/api/clients")
 async def create_or_update_client(client: ClientCreate, current_user: dict = Depends(get_current_user)):
-    """Associate or update a client IP or CIDR with a group."""
+    """Associate or update a validated client IP or CIDR with a group."""
+    ip_raw = client.ip_or_cidr.strip()
+    try:
+        if "/" in ip_raw:
+            normalized_ip = str(ipaddress.ip_network(ip_raw, strict=False))
+        else:
+            normalized_ip = str(ipaddress.ip_address(ip_raw))
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Invalid IP address or CIDR block: '{ip_raw}'")
+
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        # INSERT or UPDATE client details
         cursor.execute("""
             INSERT INTO clients (group_id, ip_or_cidr, name) 
             VALUES (?, ?, ?)
             ON CONFLICT(ip_or_cidr) DO UPDATE SET group_id=excluded.group_id, name=excluded.name
-        """, (client.group_id, client.ip_or_cidr.strip(), client.name))
+        """, (client.group_id, normalized_ip, (client.name or "").strip() or None))
         conn.commit()
         reload_clients_cache()
+        flush_dns_cache()
         return {"status": "success"}
     except sqlite3.IntegrityError as e:
         raise HTTPException(status_code=400, detail=f"Database integrity error: {e}")
@@ -1134,6 +1296,12 @@ async def delete_client(client_id: int, current_user: dict = Depends(get_current
 
 # --- Adlists Management Endpoints ---
 
+@app.get("/api/adlists/catalog")
+async def get_curated_adlist_catalog(current_user: dict = Depends(get_current_user)):
+    """Return the verified curated blocklist catalogue."""
+    return CURATED_BLOCKLIST_CATALOG
+
+
 @app.get("/api/adlists/unique")
 async def get_unique_adlists(current_user: dict = Depends(get_current_user)):
     """Get unique adlists across all groups in the database."""
@@ -1150,14 +1318,34 @@ async def get_unique_adlists(current_user: dict = Depends(get_current_user)):
 
 @app.post("/api/adlists")
 async def create_adlist(adlist: AdlistCreate, current_user: dict = Depends(get_current_user)):
-    """Add a new public blocklist for a group."""
+    """Add a new validated public blocklist for a group."""
+    try:
+        clean_url = validate_adlist_url(adlist.url)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+    clean_name = adlist.name.strip()
+    if not clean_name:
+        raise HTTPException(status_code=400, detail="Blocklist name cannot be empty.")
+
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute("INSERT INTO adlists (group_id, name, url, enabled) VALUES (?, ?, ?, 1)", 
-                       (adlist.group_id, adlist.name, adlist.url.strip()))
+        cursor.execute(
+            "SELECT id FROM adlists WHERE group_id = ? AND LOWER(url) = LOWER(?)",
+            (adlist.group_id, clean_url),
+        )
+        if cursor.fetchone():
+            raise HTTPException(status_code=400, detail="This blocklist URL is already added to the group.")
+
+        cursor.execute(
+            "INSERT INTO adlists (group_id, name, url, enabled) VALUES (?, ?, ?, 1)",
+            (adlist.group_id, clean_name, clean_url),
+        )
         conn.commit()
         return {"status": "success"}
+    except HTTPException:
+        raise
     except sqlite3.Error as e:
         raise HTTPException(status_code=400, detail=str(e))
     finally:
@@ -1204,18 +1392,47 @@ async def trigger_compile(group_id: Optional[int] = None, current_user: dict = D
 
 @app.post("/api/groups/{group_id}/rules")
 async def add_custom_rule(group_id: int, rule: CustomRuleCreate, current_user: dict = Depends(get_current_user)):
-    """Add a custom allow/deny domain rule to a group."""
+    """Add a validated custom allow/deny domain or regex rule to a group."""
+    if rule.type not in ("allow", "deny"):
+        raise HTTPException(status_code=400, detail="Rule type must be 'allow' or 'deny'.")
+
+    domain_clean = rule.domain.strip().lower().strip(".")
+    if not domain_clean or len(domain_clean) > 253:
+        raise HTTPException(status_code=400, detail="Invalid domain or pattern length.")
+
+    is_regex = 1 if rule.is_regex else 0
+    if is_regex:
+        try:
+            test_expr = f"^{re.escape(domain_clean).replace(r'\\*', '.*')}$" if "*" in domain_clean else domain_clean
+            re.compile(test_expr)
+        except re.error as rex:
+            raise HTTPException(status_code=400, detail=f"Invalid regular expression: {rex}")
+    elif "*" in domain_clean or "^" in domain_clean or "$" in domain_clean:
+        # Auto-promote wildcard/anchor patterns entered without checking the RegEx box
+        try:
+            test_expr = f"^{re.escape(domain_clean).replace(r'\\*', '.*')}$" if "*" in domain_clean else domain_clean
+            re.compile(test_expr)
+            is_regex = 1
+        except re.error as rex:
+            raise HTTPException(status_code=400, detail=f"Invalid wildcard/regex pattern: {rex}")
+
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        domain_clean = rule.domain.strip().lower()
+        if rule.replace_existing:
+            # Remove conflicting allow/deny entry for the same domain in this group (used by 1-click log actions)
+            cursor.execute(
+                "DELETE FROM custom_rules WHERE group_id = ? AND domain = ?",
+                (group_id, domain_clean),
+            )
+
         cursor.execute("""
             INSERT INTO custom_rules (group_id, domain, type, enabled, is_regex) 
             VALUES (?, ?, ?, 1, ?)
-        """, (group_id, domain_clean, rule.type, rule.is_regex))
+        """, (group_id, domain_clean, rule.type, is_regex))
         conn.commit()
         reload_custom_rules_cache()
-        flush_dns_cache()  # Immediate cache invalidation on rule add
+        flush_dns_cache()
         return {"status": "success"}
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=400, detail="Domain rule already exists for this group")
@@ -1287,7 +1504,19 @@ async def export_configuration(current_user: dict = Depends(get_current_user)):
         
         # 4. Custom Rules
         yield '  "custom_rules": [\n'
-        cursor.execute("SELECT id, group_id, domain, type, enabled FROM custom_rules")
+        cursor.execute("SELECT id, group_id, domain, type, enabled, is_regex FROM custom_rules")
+        first = True
+        while rows := cursor.fetchmany(100):
+            for row in rows:
+                if not first:
+                    yield ",\n"
+                first = False
+                yield f'    {json.dumps(dict(row))}'
+        yield "\n  ],\n"
+
+        # 5. Local DNS Records
+        yield '  "local_dns_records": [\n'
+        cursor.execute("SELECT id, domain, ip_address, record_type, enabled FROM local_dns_records")
         first = True
         while rows := cursor.fetchmany(100):
             for row in rows:
@@ -1296,7 +1525,7 @@ async def export_configuration(current_user: dict = Depends(get_current_user)):
                 first = False
                 yield f'    {json.dumps(dict(row))}'
         yield "\n  ]\n"
-        
+
         yield "}\n"
         conn.close()
 
@@ -1312,62 +1541,84 @@ async def import_configuration(file: UploadFile = File(...), current_user: dict 
     Import and restore config from JSON file, processing in a transaction.
     Rebuilds memory caches and triggers background blocklist compile.
     """
+    MAX_IMPORT_BYTES = 10 * 1024 * 1024  # 10 MB safety cap
     try:
-        content = await file.read()
+        content = await file.read(MAX_IMPORT_BYTES + 1)
+        if len(content) > MAX_IMPORT_BYTES:
+            raise HTTPException(status_code=400, detail="Backup file exceeds 10 MB size limit.")
         data = json.loads(content)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Invalid JSON file: {e}")
-        
+
+    # Pre-validate adlist URLs before modifying DB
+    for a in data.get("adlists", []):
+        validate_adlist_url(a["url"])
+
     conn = get_db_connection()
     cursor = conn.cursor()
-    
+
     try:
         cursor.execute("BEGIN TRANSACTION")
-        
+
         # Clear existing tables (except users)
         cursor.execute("DELETE FROM custom_rules")
         cursor.execute("DELETE FROM adlists")
         cursor.execute("DELETE FROM clients")
         cursor.execute("DELETE FROM groups")
-        
+
         # Restore Groups
         groups_list = data.get("groups", [])
         for g in groups_list:
             cursor.execute("INSERT OR REPLACE INTO groups (id, name, description) VALUES (?, ?, ?)",
                            (g["id"], g["name"], g.get("description")))
-            
+
         # Restore Clients
         clients_list = data.get("clients", [])
         for c in clients_list:
             cursor.execute("INSERT OR REPLACE INTO clients (id, group_id, ip_or_cidr, name) VALUES (?, ?, ?, ?)",
                            (c["id"], c["group_id"], c["ip_or_cidr"], c.get("name")))
-            
+
         # Restore Adlists
         adlists_list = data.get("adlists", [])
         for a in adlists_list:
             cursor.execute("INSERT OR REPLACE INTO adlists (id, group_id, name, url, enabled) VALUES (?, ?, ?, ?, ?)",
-                           (a["id"], a["group_id"], a["name"], a["url"], a["enabled"]))
-            
-        # Restore Custom Rules
+                           (a["id"], a["group_id"], a["name"], a["url"].strip(), a["enabled"]))
+
+        # Restore Custom Rules (preserving is_regex)
         rules_list = data.get("custom_rules", [])
         for r in rules_list:
-            cursor.execute("INSERT OR REPLACE INTO custom_rules (id, group_id, domain, type, enabled) VALUES (?, ?, ?, ?, ?)",
-                           (r["id"], r["group_id"], r["domain"], r["type"], r["enabled"]))
-            
+            cursor.execute(
+                "INSERT OR REPLACE INTO custom_rules (id, group_id, domain, type, enabled, is_regex) VALUES (?, ?, ?, ?, ?, ?)",
+                (r["id"], r["group_id"], r["domain"], r["type"], r["enabled"], int(r.get("is_regex", 0))),
+            )
+
+        # Restore Local DNS Records if present in backup
+        if "local_dns_records" in data:
+            cursor.execute("DELETE FROM local_dns_records")
+            for rec in data.get("local_dns_records", []):
+                cursor.execute(
+                    "INSERT OR REPLACE INTO local_dns_records (id, domain, ip_address, record_type, enabled) VALUES (?, ?, ?, ?, ?)",
+                    (rec["id"], rec["domain"], rec["ip_address"], rec["record_type"], int(rec.get("enabled", 1))),
+                )
+
         # Ensure Default group (id=1) exists
         cursor.execute("SELECT 1 FROM groups WHERE id = 1")
         if not cursor.fetchone():
             cursor.execute("INSERT INTO groups (id, name, description) VALUES (1, 'Default', 'Default blocking group')")
-            
+
         conn.commit()
-        
+
         # Reload memory caches
         reload_clients_cache()
         reload_custom_rules_cache()
-        
+        reload_local_dns_cache()
+        flush_dns_cache()
+
         # Trigger compilation in background thread
         asyncio.create_task(asyncio.to_thread(compile_all_groups))
-        
+
         return {"status": "success", "message": "Configuration restored successfully. List compilation started."}
         
     except Exception as e:
@@ -1427,7 +1678,17 @@ def perform_system_update(version: str, db_path: str):
             logger.info("Download complete. Extracting update...")
             
             with tarfile.open(tar_path, "r:gz") as tar:
-                tar.extractall(path=tmpdir)
+                abs_tmpdir = os.path.abspath(tmpdir)
+                for member in tar.getmembers():
+                    member_dest = os.path.abspath(os.path.join(abs_tmpdir, member.name))
+                    if not (member_dest == abs_tmpdir or member_dest.startswith(abs_tmpdir + os.sep)):
+                        raise Exception(f"Unsafe path detected in update archive: {member.name}")
+                    if member.issym() or member.islnk() or member.isdev():
+                        raise Exception(f"Disallowed archive entry type in update archive: {member.name}")
+                if hasattr(tarfile, "data_filter"):
+                    tar.extractall(path=tmpdir, filter="data")
+                else:
+                    tar.extractall(path=tmpdir)
                 
             extracted_dirs = [d for d in os.listdir(tmpdir) if os.path.isdir(os.path.join(tmpdir, d))]
             if not extracted_dirs:
@@ -1691,19 +1952,69 @@ async def enable_dns_blocking(current_user: dict = Depends(get_current_user)):
 async def get_dns_pause_status(current_user: dict = Depends(get_current_user)):
     import time
     import backend.dns_engine as dns_engine
-    
+
     now = time.time()
     disabled = now < dns_engine.BLOCKING_DISABLED_UNTIL
     remaining = max(0, int(dns_engine.BLOCKING_DISABLED_UNTIL - now)) if disabled else 0
-    
+
     if dns_engine.BLOCKING_DISABLED_UNTIL > 0 and not disabled:
         dns_engine.BLOCKING_DISABLED_UNTIL = 0.0
-        
+
     return {
         "disabled": disabled,
         "remaining_seconds": remaining,
         "blocking_disabled_until": dns_engine.BLOCKING_DISABLED_UNTIL
     }
+
+
+@app.post("/api/dns/flush-cache")
+async def flush_dns_cache_api(current_user: dict = Depends(get_current_user)):
+    """Flush all cached DNS responses immediately."""
+    cleared = len(DNS_CACHE)
+    flush_dns_cache()
+    return {"status": "success", "cleared": cleared, "message": f"Flushed {cleared} cached DNS records."}
+
+
+@app.get("/api/settings/dns-shield")
+async def get_dns_shield_settings(current_user: dict = Depends(get_current_user)):
+    """Retrieve DNS Shield & Ad-Blocking Hardening settings."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT key, value FROM settings WHERE key IN ('cname_cloaking_enabled', 'block_doh_canary', 'safesearch_enabled')"
+    )
+    rows = {r["key"]: r["value"] for r in cursor.fetchall()}
+    conn.close()
+    return {
+        "cname_cloaking_enabled": rows.get("cname_cloaking_enabled", "1") == "1",
+        "block_doh_canary": rows.get("block_doh_canary", "1") == "1",
+        "safesearch_enabled": rows.get("safesearch_enabled", "0") == "1",
+    }
+
+
+@app.post("/api/settings/dns-shield")
+async def update_dns_shield_settings(req: DNSShieldSettingsUpdate, current_user: dict = Depends(get_current_user)):
+    """Update DNS Shield settings (CNAME cloaking unmasking, DoH canary blocking, SafeSearch)."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES ('cname_cloaking_enabled', ?)",
+        ("1" if req.cname_cloaking_enabled else "0",),
+    )
+    cursor.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES ('block_doh_canary', ?)",
+        ("1" if req.block_doh_canary else "0",),
+    )
+    cursor.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES ('safesearch_enabled', ?)",
+        ("1" if req.safesearch_enabled else "0",),
+    )
+    conn.commit()
+    conn.close()
+
+    reload_dns_shield_settings()
+    flush_dns_cache()
+    return {"status": "success", "message": "DNS Shield settings updated."}
 
 
 # --- Local DNS Endpoints ---

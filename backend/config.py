@@ -34,6 +34,10 @@ def _load_or_create_jwt_secret() -> str:
     new_secret = secrets.token_hex(32)
     with open(secret_file, "w") as f:
         f.write(new_secret)
+    try:
+        os.chmod(secret_file, 0o600)
+    except OSError:
+        pass
     return new_secret
 
 JWT_SECRET = _load_or_create_jwt_secret()
@@ -45,7 +49,7 @@ DEFAULT_ADMIN_USER = os.environ.get("ZEROSINK_ADMIN_USER", "admin")
 DEFAULT_ADMIN_PASSWORD = os.environ.get("ZEROSINK_ADMIN_PASSWORD", "zerosink")
 
 # Application Version
-VERSION = "1.3.6"
+VERSION = "1.3.7"
 
 # Stripe Settings
 ZEROSINK_LICENSING_URL = os.environ.get("ZEROSINK_LICENSING_URL", "https://zerosink-licensing.ant-90c.workers.dev/verify")

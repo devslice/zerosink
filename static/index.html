@@ -3,6 +3,16 @@
 <head>
  <meta charset="UTF-8">
  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <meta name="color-scheme" content="light dark">
+ <script>
+ try {
+  const savedScheme = localStorage.getItem('zerosink_theme');
+  const resolved = (savedScheme === 'light' || savedScheme === 'dark') ? savedScheme : 'dark';
+  document.querySelector('meta[name="color-scheme"]').content = resolved;
+  document.documentElement.classList.toggle('dark', resolved === 'dark');
+ } catch (_) {}
+ </script>
+ <meta name="referrer" content="strict-origin-when-cross-origin">
  <title>ZeroSink | DNS Ad Blocker</title>
  <link rel="manifest" href="/manifest.json">
  <link rel="icon" type="image/svg+xml" href="/logo.svg">
@@ -21,15 +31,14 @@
  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
  <!-- Tailwind CSS CDN -->
  <script src="https://cdn.tailwindcss.com"></script>
- <!-- Alpine.js CDN -->
- <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
- <!-- Chart.js CDN -->
- <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
- <!-- QRious CDN for 2FA QR code generation -->
- <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
- <!-- FontAwesome Icons -->
- <!-- Material Design Icons CDN -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+ <!-- Alpine.js CDN (pinned with SRI) -->
+ <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+ <!-- Chart.js CDN (pinned with SRI) -->
+ <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js" integrity="sha384-T/4KgSWuZEPozpPz7rnnp/5lDSnpY1VPJCojf1S81uTHS1E38qgLfMgVsAeRCWc4" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+ <!-- QRious CDN for 2FA QR code generation (pinned with SRI) -->
+ <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js" integrity="sha384-Dr98ddmUw2QkdCarNQ+OL7xLty7cSxgR0T7v1tq4UErS/qLV0132sBYTolRAFuOV" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+ <!-- Material Design Icons CDN (pinned with SRI) -->
+ <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css" integrity="sha384-HphS8cQyN+eYiJ5PMbzShG6qZdRtvHPVLPkYb8JwMkmNgaIxrFVDhQe3jIbq3EZ2" crossorigin="anonymous" referrerpolicy="no-referrer">
  
  <script>
  tailwind.config = {
@@ -38,6 +47,11 @@
  extend: {
  fontFamily: {
  sans: ['Outfit', 'sans-serif'],
+ },
+ fontSize: {
+ '2xs': ['0.72rem', { lineHeight: '1.05rem' }],
+ '3xs': ['0.66rem', { lineHeight: '0.95rem' }],
+ '4xs': ['0.58rem', { lineHeight: '0.82rem' }],
  },
  colors: {
  lime: {
@@ -71,15 +85,61 @@
  </script>
  <style>
  [x-cloak] { display: none !important; }
- /* Scrollbar style */
- ::-webkit-scrollbar { width: 6px; height: 6px; }
- .dark ::-webkit-scrollbar-track { background: #0a0d14; }
- .dark ::-webkit-scrollbar-thumb { background: #1b2231; border-radius: 3px; }
- .dark ::-webkit-scrollbar-thumb:hover { background: #32cd32; }
- 
- ::-webkit-scrollbar-track { background: #f3f4f6; }
- ::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
- ::-webkit-scrollbar-thumb:hover { background: #2d6c00; }
+ :root {
+  color-scheme: light dark;
+  --scrollbar-thumb: #64748b;
+  --scrollbar-track: #f1f5f9;
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+   color-scheme: dark;
+   --scrollbar-thumb: #525252;
+   --scrollbar-track: #0a0d14;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+   color-scheme: light;
+   --scrollbar-thumb: #64748b;
+   --scrollbar-track: #f1f5f9;
+  }
+ }
+ .dark {
+  --scrollbar-thumb: #525252;
+  --scrollbar-track: #0a0d14;
+ }
+ /* Standard scrollbar styling (WCAG 3:1+ non-text contrast) */
+ *, html, body {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+ }
+ /* Legacy WebKit fallback only for browsers without scrollbar-color */
+ @supports not (scrollbar-color: auto) {
+  *, html, body {
+   scrollbar-width: auto;
+  }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+ }
+ /* Copy button accessible live bubble */
+ .copy-wrap { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; }
+ .copy-btn { min-inline-size: 32px; min-block-size: 32px; }
+ .copy-btn .icon-check { display: none; }
+ .copy-btn[data-copied] .icon-copy { display: none; }
+ .copy-btn[data-copied] .icon-check { display: inline-block; }
+ .copy-tip {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.5rem;
+  background: #171717;
+  color: #32cd32;
+  border: 1px solid rgba(50, 205, 50, 0.3);
+  white-space: nowrap;
+ }
+ .copy-btn[data-copied] + .copy-tip,
+ .copy-btn[data-failed] + .copy-tip { opacity: 1; }
+ .copy-btn[data-failed] + .copy-tip { color: #f87171; border-color: rgba(248, 113, 113, 0.35); }
  </style>
 </head>
 <body 
@@ -157,11 +217,16 @@
  x-transition:leave-start="opacity-100 translate-y-0"
  x-transition:leave-end="opacity-0 translate-y-2"
  x-cloak
- class="fixed bottom-5 right-5 z-50 flex items-center p-4 rounded-lg shadow-lg border border-lime-500/30 backdrop-blur-md"
- :class="toast.type === 'success' ? 'bg-blue-600 text-white dark:bg-[#32cd32] dark:text-neutral-950 dark:font-bold' : 'bg-red-960/80 text-red-400'"
+ role="status"
+ class="fixed bottom-5 right-5 z-50 flex items-center p-4 rounded-xl shadow-xl border backdrop-blur-md max-w-md"
+ :class="toast.type === 'success'
+  ? 'bg-blue-600 text-white border-blue-500/40 dark:bg-[#32cd32] dark:text-neutral-950 dark:border-[#32cd32] dark:font-bold'
+  : toast.type === 'info'
+  ? 'bg-neutral-900 text-white border-neutral-700'
+  : 'bg-red-950/95 text-red-200 border-red-500/40'"
  >
  <span class="mr-2">
- <i class="mdi" :class="toast.type === 'success' ? 'mdi-check-circle' : 'mdi-block-helper'"></i>
+ <i class="mdi" :class="toast.type === 'success' ? 'mdi-check-circle' : toast.type === 'info' ? 'mdi-information-outline' : 'mdi-alert-circle'"></i>
  </span>
  <span x-text="toast.message" class="text-sm font-semibold"></span>
  </div>
@@ -434,23 +499,32 @@
  <h3 class="text-sm font-semibold text-brandgreen border-b border-neutral-800 pb-2">
  <i class="mdi mdi-check-circle mr-2"></i>3. Curated Protection Lists
  </h3>
- <p class="text-neutral-400 text-xs">ZeroSink includes a basic ad-blocking list by default. Check below to enable additional security lists:</p>
- <div class="space-y-3">
- <!-- Checkbox 1: Malware Blocklist -->
- <label class="flex items-start gap-3 cursor-pointer p-3 bg-neutral-950 border border-neutral-800 rounded-xl hover:border-brandgreen/30 transition">
- <input type="checkbox" x-model="setupMalwareList" class="mt-1 accent-brandgreen">
+ <p class="text-neutral-400 text-xs">ZeroSink enables StevenBlack, AdGuard DNS, and HaGeZi Multi Light by default. Select extra threat &amp; privacy feeds:</p>
+ <div class="space-y-2.5">
+ <!-- Checkbox 1: Threat Intelligence -->
+ <label class="flex items-start gap-3 cursor-pointer p-3 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 rounded-xl hover:border-brandgreen/40 transition">
+ <input type="checkbox" x-model="setupTifList" class="mt-1 accent-brandgreen">
  <div>
- <span class="text-xs font-semibold text-white block">Malware &amp; Phishing Protection</span>
- <span class="text-neutral-500 text-2xs block mt-0.5">Blocks known malicious domains using URLhaus database.</span>
+ <span class="text-xs font-semibold text-gray-900 dark:text-white block">HaGeZi Threat Intelligence (Mini)</span>
+ <span class="text-neutral-500 text-2xs block mt-0.5">Blocks active C2, ransomware, malware, and phishing campaigns.</span>
  </div>
  </label>
 
- <!-- Checkbox 2: Extended Tracking Blocklist -->
- <label class="flex items-start gap-3 cursor-pointer p-3 bg-neutral-950 border border-neutral-800 rounded-xl hover:border-brandgreen/30 transition">
+ <!-- Checkbox 2: Malware Blocklist -->
+ <label class="flex items-start gap-3 cursor-pointer p-3 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 rounded-xl hover:border-brandgreen/40 transition">
+ <input type="checkbox" x-model="setupMalwareList" class="mt-1 accent-brandgreen">
+ <div>
+ <span class="text-xs font-semibold text-gray-900 dark:text-white block">URLhaus Malware &amp; Payload Protection</span>
+ <span class="text-neutral-500 text-2xs block mt-0.5">Blocks live malware distribution domains tracked by abuse.ch URLhaus.</span>
+ </div>
+ </label>
+
+ <!-- Checkbox 3: Extended Tracking Blocklist -->
+ <label class="flex items-start gap-3 cursor-pointer p-3 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 rounded-xl hover:border-brandgreen/40 transition">
  <input type="checkbox" x-model="setupTrackingList" class="mt-1 accent-brandgreen">
  <div>
- <span class="text-xs font-semibold text-white block">Extended Telemetry &amp; Tracking</span>
- <span class="text-neutral-500 text-2xs block mt-0.5">Blocks aggressive trackers and telemetry using Lightswitch05's list.</span>
+ <span class="text-xs font-semibold text-gray-900 dark:text-white block">EasyPrivacy Tracking &amp; Telemetry</span>
+ <span class="text-neutral-500 text-2xs block mt-0.5">Blocks behavioral analytics, web bugs, and fingerprinting scripts.</span>
  </div>
  </label>
  </div>
@@ -783,14 +857,14 @@
  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
  <!-- Total Queries Card -->
  <div class="bg-slate-50 dark:bg-darkcard border border-slate-200/80 dark:border-neutral-850 p-6 rounded-2xl shadow-sm hover:shadow-[0_0_15px_rgba(29,78,216,0.05)] dark:hover:shadow-[0_0_15px_rgba(50,205,50,0.05)] transition-all duration-300">
- <div class="text-slate-500 dark:text-neutral-400 text-2xs font-extrabold uppercase tracking-wider">Total Queries</div>
- <div class="text-3xl font-extrabold mt-2 dark:text-white" x-text="stats.summary.total_queries.toLocaleString()">0</div>
+ <div class="text-slate-500 dark:text-neutral-400 text-2xs font-extrabold uppercase tracking-wider">Total Queries (24h)</div>
+ <div class="text-3xl font-extrabold mt-2 dark:text-white" x-text="(stats.summary.total_queries || 0).toLocaleString()">0</div>
  <div class="flex items-center justify-between mt-4">
- <span class="text-2xs font-bold text-lime-600 dark:text-lime-400 flex items-center bg-lime-500/10 dark:bg-lime-400/5 px-2 py-0.5 rounded-md">
- <i class="mdi mdi-trending-up mr-1 text-3xs"></i>+1.2% this hour
+ <span class="text-2xs font-bold text-lime-600 dark:text-lime-400 flex items-center bg-lime-500/10 dark:bg-lime-400/10 px-2 py-0.5 rounded-md">
+ <i class="mdi mdi-lightning-bolt mr-1 text-xs"></i><span x-text="(stats.summary.cache_hit_rate_percent || 0).toFixed(1) + '% cache hit'">0.0% cache hit</span>
  </span>
  <!-- Sparkline SVG -->
- <svg class="w-14 h-5 text-lime-600 dark:text-lime-400" viewBox="0 0 100 30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+ <svg class="w-14 h-5 text-lime-600 dark:text-lime-400" viewBox="0 0 100 30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
  <path d="M5 25 L 20 22 L 35 25 L 50 18 L 65 22 L 80 8 L 95 12" />
  </svg>
  </div>
@@ -799,14 +873,15 @@
  <!-- Queries Blocked Card -->
  <div class="bg-slate-50 dark:bg-darkcard border border-slate-200/80 dark:border-neutral-850 p-6 rounded-2xl shadow-sm hover:shadow-[0_0_15px_rgba(29,78,216,0.05)] dark:hover:shadow-[0_0_15px_rgba(50,205,50,0.05)] transition-all duration-300">
  <div class="text-slate-500 dark:text-neutral-400 text-2xs font-extrabold uppercase tracking-wider">Queries Blocked</div>
- <div class="text-3xl font-extrabold mt-2 text-lime-650 dark:text-lime-400" x-text="stats.summary.blocked_queries.toLocaleString()">0</div>
- <div class="flex items-center justify-between mt-4">
- <span class="text-2xs font-semibold text-slate-500 dark:text-neutral-400 flex items-center">
- <i class="mdi mdi-loading animate-spin mr-1.5 text-3xs text-lime-500 dark:text-lime-400"></i>Active Protection
+ <div class="text-3xl font-extrabold mt-2 text-lime-600 dark:text-lime-400" x-text="(stats.summary.blocked_queries || 0).toLocaleString()">0</div>
+ <div class="flex items-center justify-between mt-4 gap-2">
+ <span class="text-2xs font-semibold text-slate-500 dark:text-neutral-400 flex items-center truncate" :title="((stats.summary.compiled_domains || 0).toLocaleString()) + ' unique domains compiled'">
+ <i class="mdi mdi-shield-lock-outline mr-1 text-xs text-lime-600 dark:text-lime-400"></i>
+ <span x-text="((stats.summary.compiled_domains || 0).toLocaleString()) + ' rules'">0 rules</span>
  </span>
- <span class="text-2xs font-bold text-slate-500 dark:text-neutral-400 flex items-center bg-slate-200/50 dark:bg-neutral-800/50 px-2 py-0.5 rounded-md">
- <i class="mdi mdi-block-helper mr-1 text-3xs text-red-500"></i>
- <span x-text="stats.top_blocked.length + ' active'"></span>
+ <span class="text-2xs font-bold text-slate-600 dark:text-neutral-300 flex items-center bg-slate-200/60 dark:bg-neutral-800 px-2 py-0.5 rounded-md shrink-0">
+ <i class="mdi mdi-playlist-check mr-1 text-xs text-lime-600 dark:text-lime-400"></i>
+ <span x-text="(stats.summary.active_adlists || 0) + ' lists'">0 lists</span>
  </span>
  </div>
  </div>
@@ -816,19 +891,19 @@
  <div class="text-slate-500 dark:text-neutral-400 text-2xs font-extrabold uppercase tracking-wider">Percentage Blocked</div>
  <div class="flex items-center justify-between mt-2">
  <div>
- <div class="text-3xl font-extrabold dark:text-white" x-text="stats.summary.block_rate_percent.toFixed(1) + '%'">0.0%</div>
- <span class="text-2xs font-bold text-lime-600 dark:text-lime-400 flex items-center mt-3 bg-lime-500/10 dark:bg-lime-400/5 px-2 py-0.5 rounded-md w-fit">
- <i class="mdi mdi-trending-up mr-1 text-3xs"></i>1.3% vs avg
+ <div class="text-3xl font-extrabold dark:text-white" x-text="(stats.summary.block_rate_percent || 0).toFixed(1) + '%'">0.0%</div>
+ <span class="text-2xs font-bold text-lime-600 dark:text-lime-400 flex items-center mt-3 bg-lime-500/10 dark:bg-lime-400/10 px-2 py-0.5 rounded-md w-fit">
+ <i class="mdi mdi-check-decagram mr-1 text-xs"></i><span x-text="(stats.summary.whitelisted_queries || 0).toLocaleString() + ' whitelisted'">0 whitelisted</span>
  </span>
  </div>
  <!-- Circular Progress Ring -->
  <div class="relative w-14 h-14 flex items-center justify-center">
- <svg class="w-full h-full transform -rotate-90">
+ <svg class="w-full h-full transform -rotate-90" aria-hidden="true">
  <circle cx="28" cy="28" r="22" stroke="currentColor" stroke-width="4" fill="transparent" class="text-slate-200 dark:text-neutral-800" />
  <circle cx="28" cy="28" r="22" stroke="currentColor" stroke-width="4" fill="transparent" class="text-lime-600 dark:text-lime-400"
- stroke-dasharray="138.2" :stroke-dashoffset="138.2 - (138.2 * Math.min(stats.summary.block_rate_percent, 100)) / 100" stroke-linecap="round" />
+ stroke-dasharray="138.2" :stroke-dashoffset="138.2 - (138.2 * Math.min(stats.summary.block_rate_percent || 0, 100)) / 100" stroke-linecap="round" />
  </svg>
- <div class="absolute text-[10px] font-black text-lime-600 dark:text-lime-400" x-text="Math.round(stats.summary.block_rate_percent) + '%'">0%</div>
+ <div class="absolute text-[10px] font-black text-lime-600 dark:text-lime-400" x-text="Math.round(stats.summary.block_rate_percent || 0) + '%'">0%</div>
  </div>
  </div>
  </div>
@@ -836,14 +911,14 @@
  <!-- DNS Cache Size Card -->
  <div class="bg-slate-50 dark:bg-darkcard border border-slate-200/80 dark:border-neutral-855 p-6 rounded-2xl shadow-sm hover:shadow-[0_0_15px_rgba(29,78,216,0.05)] dark:hover:shadow-[0_0_15px_rgba(50,205,50,0.05)] transition-all duration-300">
  <div class="text-slate-500 dark:text-neutral-400 text-2xs font-extrabold uppercase tracking-wider">DNS Cache Size</div>
- <div class="text-3xl font-extrabold mt-2 text-blue-600 dark:text-lime-400" x-text="stats.system.dns_cache_size">0</div>
+ <div class="text-3xl font-extrabold mt-2 text-blue-600 dark:text-lime-400" x-text="(stats.system.dns_cache_size || 0).toLocaleString()">0</div>
  <div class="flex items-center justify-between mt-4">
  <span class="text-2xs font-semibold text-slate-500 dark:text-neutral-400 flex items-center">
- <i class="mdi mdi-flash mr-1 text-3xs text-yellow-500 animate-pulse"></i>Fast Resolution
+ <i class="mdi mdi-flash mr-1 text-xs text-yellow-500"></i>Fast Resolution
  </span>
- <span class="text-2xs font-bold text-slate-500 dark:text-neutral-400 flex items-center bg-slate-200/50 dark:bg-neutral-800/50 px-2 py-0.5 rounded-md">
- <i class="mdi mdi-database mr-1 text-3xs text-blue-500 dark:text-lime-400"></i>Local Cache
- </span>
+ <button type="button" @click="flushDnsCache()" class="text-2xs font-bold text-slate-600 dark:text-neutral-300 hover:text-lime-600 dark:hover:text-[#32cd32] flex items-center bg-slate-200/60 dark:bg-neutral-800 hover:bg-slate-300/60 dark:hover:bg-neutral-700 px-2.5 py-0.5 rounded-md transition" title="Flush in-memory DNS cache">
+ <i class="mdi mdi-broom mr-1 text-xs"></i>Flush
+ </button>
  </div>
  </div>
  </div>
@@ -861,11 +936,14 @@
  <!-- Top Blocked -->
  <div class="bg-slate-50 dark:bg-darkcard border border-slate-200/80 dark:border-neutral-800 p-6 rounded-2xl shadow-sm">
  <h3 class="text-lg font-bold mb-4 text-red-500"><i class="mdi mdi-block-helper mr-2"></i>Top Blocked Domains</h3>
- <div class="space-y-3 max-h-80 overflow-y-auto">
+ <div class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
  <template x-for="(d, idx) in stats.top_blocked" :key="d.domain">
- <div class="flex items-center justify-between text-sm py-1 border-b border-slate-200 dark:border-neutral-800 last:border-0">
- <span class="truncate font-semibold dark:text-neutral-200" :title="d.domain" x-text="d.domain"></span>
- <span class="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 font-bold" x-text="d.count font-bold"></span>
+ <div class="flex items-center justify-between gap-2 text-sm py-1.5 border-b border-slate-200 dark:border-neutral-800 last:border-0">
+ <span class="truncate font-semibold dark:text-neutral-200 min-w-0 flex-1" :title="d.domain" x-text="d.domain"></span>
+ <div class="flex items-center gap-1.5 shrink-0">
+ <button type="button" x-show="d.domain && d.domain !== '[Hidden]'" @click="quickDomainRule(d.domain, 'allow')" class="px-2 py-0.5 rounded text-3xs font-bold bg-slate-200/70 hover:bg-lime-500 hover:text-white dark:bg-neutral-800 dark:hover:bg-[#32cd32] dark:hover:text-neutral-950 text-slate-700 dark:text-neutral-300 transition" title="Whitelist domain in Default group">Allow</button>
+ <span class="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 font-bold text-xs" x-text="(d.count || 0).toLocaleString()"></span>
+ </div>
  </div>
  </template>
  <div x-show="stats.top_blocked.length === 0" class="text-center py-6 text-gray-400 text-sm">No blocks registered.</div>
@@ -875,11 +953,14 @@
  <!-- Top Allowed -->
  <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm">
  <h3 class="text-lg font-bold mb-4 text-lime-500 dark:text-brand-lime"><i class="mdi mdi-check mr-2"></i>Top Allowed Domains</h3>
- <div class="space-y-3 max-h-80 overflow-y-auto">
+ <div class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
  <template x-for="d in stats.top_allowed" :key="d.domain">
- <div class="flex items-center justify-between text-sm py-1 border-b border-gray-50 dark:border-neutral-800 last:border-0">
- <span class="truncate font-semibold dark:text-neutral-200" :title="d.domain" x-text="d.domain"></span>
- <span class="px-2 py-0.5 rounded bg-lime-100 dark:bg-brand-lime/10 text-lime-600 dark:text-lime-400 font-bold" x-text="d.count font-bold"></span>
+ <div class="flex items-center justify-between gap-2 text-sm py-1.5 border-b border-gray-50 dark:border-neutral-800 last:border-0">
+ <span class="truncate font-semibold dark:text-neutral-200 min-w-0 flex-1" :title="d.domain" x-text="d.domain"></span>
+ <div class="flex items-center gap-1.5 shrink-0">
+ <button type="button" x-show="d.domain && d.domain !== '[Hidden]'" @click="quickDomainRule(d.domain, 'deny')" class="px-2 py-0.5 rounded text-3xs font-bold bg-slate-200/70 hover:bg-red-500 hover:text-white dark:bg-neutral-800 dark:hover:bg-red-500 dark:hover:text-white text-slate-700 dark:text-neutral-300 transition" title="Blacklist domain in Default group">Block</button>
+ <span class="px-2 py-0.5 rounded bg-lime-100 dark:bg-brand-lime/10 text-lime-600 dark:text-lime-400 font-bold text-xs" x-text="(d.count || 0).toLocaleString()"></span>
+ </div>
  </div>
  </template>
  <div x-show="stats.top_allowed.length === 0" class="text-center py-6 text-gray-600 dark:text-neutral-400 text-sm">No domains allowed.</div>
@@ -933,16 +1014,22 @@
  </select>
  </div>
  
- <div class="flex items-center space-x-4 text-sm font-semibold">
+ <div class="flex items-center space-x-3 text-sm font-semibold">
  <label class="flex items-center space-x-2 cursor-pointer">
  <input type="checkbox" x-model="logAutoPoll" class="rounded border-gray-300 dark:border-neutral-700 text-lime-500 dark:text-[#32cd32] focus:ring-lime-500 dark:focus:ring-brand-lime dark:focus:ring-[#32cd32]">
  <span class="text-gray-700 dark:text-neutral-300">Live Polling</span>
  </label>
  <button 
  @click="loadLogs()" 
- class="px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 rounded-xl text-xs flex items-center gap-1 transition text-gray-700 dark:text-white"
+ class="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 rounded-xl text-xs flex items-center gap-1 transition text-gray-700 dark:text-white"
  >
  <i class="mdi mdi-refresh"></i> Refresh
+ </button>
+ <button 
+ @click="clearQueryLogs()" 
+ class="px-3.5 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/20 rounded-xl text-xs flex items-center gap-1 transition"
+ >
+ <i class="mdi mdi-delete-sweep-outline"></i> Clear Logs
  </button>
  </div>
  </div>
@@ -953,42 +1040,58 @@
  <table class="w-full text-left border-collapse">
  <thead>
  <tr class="bg-gray-50 dark:bg-neutral-900 border-b border-gray-100 dark:border-neutral-800 text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-neutral-300">
- <th class="py-4 px-6">Timestamp</th>
- <th class="py-4 px-6">Client</th>
- <th class="py-4 px-6">Domain</th>
- <th class="py-4 px-6 w-20">Type</th>
- <th class="py-4 px-6">Group</th>
- <th class="py-4 px-6 w-44">Status</th>
- <th class="py-4 px-6 w-24">Latency</th>
+ <th class="py-4 px-5">Timestamp</th>
+ <th class="py-4 px-5">Client</th>
+ <th class="py-4 px-5">Domain</th>
+ <th class="py-4 px-4 w-20">Type</th>
+ <th class="py-4 px-4">Group</th>
+ <th class="py-4 px-5 w-48">Status</th>
+ <th class="py-4 px-4 w-24 text-right">Latency</th>
+ <th class="py-4 px-5 w-28 text-right">Action</th>
  </tr>
  </thead>
  <tbody class="divide-y divide-gray-100 dark:divide-neutral-800 text-sm">
  <template x-for="log in logs" :key="log.id">
  <tr class="hover:bg-gray-50/50 dark:hover:bg-neutral-800/50 transition">
- <td class="py-3.5 px-6 whitespace-nowrap text-gray-600 dark:text-neutral-400" x-text="formatDate(log.timestamp)"></td>
- <td class="py-3.5 px-6 whitespace-nowrap">
+ <td class="py-3.5 px-5 whitespace-nowrap text-gray-600 dark:text-neutral-400 text-xs" x-text="formatDate(log.timestamp)"></td>
+ <td class="py-3.5 px-5 whitespace-nowrap">
  <div class="font-semibold dark:text-neutral-200" x-text="log.client_name || log.client_ip"></div>
- <div class="text-xs text-gray-600 dark:text-neutral-400" x-text="log.client_ip"></div>
+ <div class="text-xs text-gray-600 dark:text-neutral-400 font-mono" x-text="log.client_ip"></div>
  </td>
- <td class="py-3.5 px-6 break-all max-w-xs font-semibold dark:text-neutral-200" x-text="log.domain"></td>
- <td class="py-3.5 px-6 whitespace-nowrap"><span class="text-xs font-bold text-gray-600 dark:text-neutral-400" x-text="log.query_type"></span></td>
- <td class="py-3.5 px-6 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-neutral-800 text-xs text-gray-700 dark:text-neutral-300 font-semibold" x-text="log.group_name"></span></td>
- <td class="py-3.5 px-6 whitespace-nowrap">
+ <td class="py-3.5 px-5 break-all max-w-xs font-semibold dark:text-neutral-200" x-text="log.domain"></td>
+ <td class="py-3.5 px-4 whitespace-nowrap"><span class="text-xs font-bold text-gray-600 dark:text-neutral-400 font-mono" x-text="log.query_type"></span></td>
+ <td class="py-3.5 px-4 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-neutral-800 text-xs text-gray-700 dark:text-neutral-300 font-semibold" x-text="log.group_name"></span></td>
+ <td class="py-3.5 px-5 whitespace-nowrap">
  <span 
  class="px-2.5 py-1 rounded-full text-xs font-bold border"
- :class="log.status.startsWith('Blocked') 
+ :class="log.status.includes('CNAME Cloak') || log.status.includes('DoH Canary')
+ ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/25'
+ : log.status.startsWith('Blocked') 
  ? 'bg-red-500/10 text-red-500 border-red-500/20' 
- : log.status.includes('Whitelist')
+ : log.status.includes('Whitelist') || log.status.includes('SafeSearch')
  ? 'bg-blue-500/10 text-blue-600 border-blue-500/20 dark:bg-lime-400/10 dark:text-lime-400 dark:border-lime-400/20'
  : 'bg-lime-500/10 text-lime-700 dark:bg-brand-lime/10 dark:text-lime-400 border-lime-500/20 dark:border-brand-lime/20'"
  x-text="log.status"
  ></span>
  </td>
- <td class="py-3.5 px-6 whitespace-nowrap text-right font-mono text-xs" :class="log.reply_time_ms < 5 ? 'text-lime-700 dark:text-lime-400' : 'text-gray-500 dark:text-neutral-400'" x-text="log.reply_time_ms.toFixed(1) + ' ms'"></td>
+ <td class="py-3.5 px-4 whitespace-nowrap text-right font-mono text-xs" :class="log.reply_time_ms < 5 ? 'text-lime-700 dark:text-lime-400' : 'text-gray-500 dark:text-neutral-400'" x-text="log.reply_time_ms.toFixed(1) + ' ms'"></td>
+ <td class="py-3.5 px-5 whitespace-nowrap text-right">
+ <template x-if="log.domain && log.domain !== '[Hidden]'">
+ <button
+ type="button"
+ @click="quickDomainRule(log.domain, log.status.startsWith('Blocked') ? 'allow' : 'deny', log.group_name)"
+ class="px-2.5 py-1 rounded-lg text-2xs font-bold border transition"
+ :class="log.status.startsWith('Blocked')
+  ? 'bg-lime-500/10 hover:bg-lime-500 text-lime-700 hover:text-white dark:bg-[#32cd32]/10 dark:hover:bg-[#32cd32] dark:text-[#32cd32] dark:hover:text-neutral-950 border-lime-500/25 dark:border-[#32cd32]/30'
+  : 'bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border-red-500/25'"
+ x-text="log.status.startsWith('Blocked') ? 'Allow' : 'Block'"
+ ></button>
+ </template>
+ </td>
  </tr>
  </template>
  <tr x-show="logs.length === 0">
- <td colspan="7" class="py-8 text-center text-gray-600 dark:text-neutral-400">No logs found matching criteria.</td>
+ <td colspan="8" class="py-8 text-center text-gray-600 dark:text-neutral-400">No logs found matching criteria.</td>
  </tr>
  </tbody>
  </table>
@@ -1066,9 +1169,15 @@
  <i class="mdi mdi-arrow-left"></i> Back to Groups
  </button>
 
- <div class="bg-white dark:bg-darkcard p-6 rounded-2xl border border-gray-100 dark:border-neutral-800">
+ <div class="bg-white dark:bg-darkcard p-6 rounded-2xl border border-gray-100 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+ <div>
  <h3 class="text-xl font-bold dark:text-white" x-text="selectedGroupDetails.group.name"></h3>
  <p class="text-gray-500 dark:text-neutral-300 text-xs mt-1" x-text="selectedGroupDetails.group.description || 'No description provided.'"></p>
+ </div>
+ <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-lime-500/10 dark:bg-[#32cd32]/10 border border-lime-500/20 dark:border-[#32cd32]/25 text-lime-700 dark:text-[#32cd32] text-xs font-bold shrink-0">
+ <i class="mdi mdi-shield-check"></i>
+ <span x-text="((selectedGroupDetails.group.compiled_domain_count || 0).toLocaleString()) + ' compiled domains'">0 compiled domains</span>
+ </div>
  </div>
 
  <!-- Group Subtabs navigation -->
@@ -1153,35 +1262,42 @@
  <!-- Adlists list -->
  <div class="space-y-2 max-h-[30rem] overflow-y-auto pt-2">
  <template x-for="a in selectedGroupDetails.adlists.filter(x => !adlistSearch || x.name.toLowerCase().includes(adlistSearch.toLowerCase()) || x.url.toLowerCase().includes(adlistSearch.toLowerCase()))" :key="a.id">
- <div class="flex items-center justify-between text-sm p-3 bg-gray-50 dark:bg-darkinput rounded-xl border border-gray-100 dark:border-neutral-800">
- <div class="truncate max-w-[70%]">
- <div class="font-semibold dark:text-neutral-200 truncate" x-text="a.name"></div>
- <div class="text-2xs text-gray-650 dark:text-neutral-455 truncate" :title="a.url" x-text="a.url"></div>
+ <div class="flex items-center justify-between text-sm p-3 bg-gray-50 dark:bg-darkinput rounded-xl border border-gray-100 dark:border-neutral-800 gap-3">
+ <div class="min-w-0 flex-1">
+ <div class="flex flex-wrap items-center gap-2">
+ <span class="font-semibold dark:text-neutral-200 truncate" x-text="a.name"></span>
+ <span x-show="a.domain_count > 0" class="px-2 py-0.5 rounded-full text-3xs font-bold bg-lime-500/10 text-lime-700 dark:bg-[#32cd32]/10 dark:text-[#32cd32]" x-text="(a.domain_count || 0).toLocaleString() + ' rules'"></span>
+ <span x-show="a.last_error" class="px-2 py-0.5 rounded-full text-3xs font-bold bg-red-500/15 text-red-500 border border-red-500/25" :title="a.last_error"><i class="mdi mdi-alert-circle-outline mr-0.5"></i>Sync Error</span>
  </div>
- <div class="flex items-center gap-3">
+ <div class="text-2xs text-gray-500 dark:text-neutral-400 truncate mt-0.5" :title="a.url" x-text="a.url"></div>
+ <div x-show="a.last_updated" class="text-3xs text-gray-400 dark:text-neutral-500 mt-0.5" x-text="'Last synced: ' + formatDate(a.last_updated)"></div>
+ <div x-show="a.last_error" class="text-3xs text-red-500 dark:text-red-400 mt-0.5 truncate" x-text="a.last_error"></div>
+ </div>
+ <div class="flex items-center gap-3 shrink-0">
  <!-- Toggle Switch -->
  <button 
  @click="toggleAdlist(a.id)" 
  class="w-8 h-4 rounded-full relative transition-colors duration-200 focus:outline-none"
- :class="a.enabled ? 'bg-lime-500' : 'bg-gray-300 dark:bg-neutral-700'"
+ :class="a.enabled ? 'bg-lime-500 dark:bg-[#32cd32]' : 'bg-gray-300 dark:bg-neutral-700'"
+ :aria-label="'Toggle ' + a.name"
  >
  <span 
- class="absolute top-0.5 left-0.5 w-3 h-3 rounded-full bg-white transition-transform duration-200"
+ class="absolute top-0.5 left-0.5 w-3 h-3 rounded-full bg-white dark:bg-neutral-950 transition-transform duration-200"
  :class="a.enabled ? 'translate-x-4' : ''"
  ></span>
  </button>
- <button @click="deleteAdlist(a.id)" class="p-2 text-gray-600 hover:text-red-500 transition" title="Delete blocklist"><i class="mdi mdi-delete"></i></button>
+ <button @click="deleteAdlist(a.id)" class="p-2 text-gray-500 hover:text-red-500 transition" title="Delete blocklist"><i class="mdi mdi-delete"></i></button>
  </div>
  </div>
  </template>
- <div x-show="selectedGroupDetails.adlists.length === 0" class="text-center py-8 text-gray-650 dark:text-neutral-400 text-xs">No public lists added to this group.</div>
- <div x-show="selectedGroupDetails.adlists.length > 0 && selectedGroupDetails.adlists.filter(x => !adlistSearch || x.name.toLowerCase().includes(adlistSearch.toLowerCase()) || x.url.toLowerCase().includes(adlistSearch.toLowerCase())).length === 0" class="text-center py-8 text-gray-650 dark:text-neutral-450 text-xs">No lists match your search.</div>
+ <div x-show="selectedGroupDetails.adlists.length === 0" class="text-center py-8 text-gray-500 dark:text-neutral-400 text-xs">No public lists added to this group.</div>
+ <div x-show="selectedGroupDetails.adlists.length > 0 && selectedGroupDetails.adlists.filter(x => !adlistSearch || x.name.toLowerCase().includes(adlistSearch.toLowerCase()) || x.url.toLowerCase().includes(adlistSearch.toLowerCase())).length === 0" class="text-center py-8 text-gray-500 dark:text-neutral-400 text-xs">No lists match your search.</div>
  </div>
 
  <!-- Compile Lists Button -->
  <button 
  @click="compileLists()" 
- class="w-full py-2.5 bg-neutral-900 hover:bg-neutral-850 dark:bg-neutral-850 dark:hover:bg-neutral-750 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 border border-neutral-700 transition"
+ class="w-full py-2.5 bg-neutral-900 hover:bg-neutral-800 dark:bg-neutral-850 dark:hover:bg-neutral-750 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 border border-neutral-700 transition"
  :disabled="compiling"
  >
  <span x-show="compiling" class="animate-spin"><i class="mdi mdi-loading"></i></span>
@@ -1192,41 +1308,62 @@
 
  <!-- Card 2: Discover & Add Available Blocklists -->
  <div class="bg-white dark:bg-darkcard p-6 rounded-2xl border border-gray-100 dark:border-neutral-800 space-y-6">
- <div class="border-b border-gray-100 dark:border-neutral-800 pb-2">
+ <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 gap-3">
+ <div>
  <h4 class="font-bold text-sm dark:text-white flex items-center">
- <i class="mdi mdi-compass mr-2 text-lime-700 dark:text-lime-400"></i>Discover &amp; Import Blocklists
+ <i class="mdi mdi-compass mr-2 text-lime-700 dark:text-lime-400"></i>Discover &amp; Import Curated Blocklists
  </h4>
- <p class="text-xs text-gray-500 dark:text-neutral-400 mt-1">Quickly add curated lists from the internet or copy blocklists used in your other groups.</p>
+ <p class="text-xs text-gray-500 dark:text-neutral-400 mt-1">Verified, Pi-Zero-optimized feeds across Ads, Privacy, Security, Telemetry, DoH Bypass, and Family safety.</p>
+ </div>
+ <!-- Category filter pills -->
+ <div class="flex flex-wrap gap-1.5">
+ <template x-for="cat in ['All', 'Ads', 'Privacy', 'Security', 'Telemetry', 'Bypass', 'Family']" :key="cat">
+ <button
+ type="button"
+ @click="discoverCategoryFilter = cat"
+ class="px-2.5 py-1 rounded-lg text-3xs font-bold transition"
+ :class="discoverCategoryFilter === cat
+  ? 'bg-lime-500 text-white dark:bg-[#32cd32] dark:text-neutral-950'
+  : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700'"
+ x-text="cat"
+ ></button>
+ </template>
+ </div>
  </div>
 
  <!-- Curated Internet Lists Section -->
  <div class="space-y-3">
- <div class="text-2xs font-semibold text-lime-700 dark:text-lime-400 uppercase tracking-wider">Curated Lists from the Internet</div>
+ <div class="text-2xs font-semibold text-lime-700 dark:text-lime-400 uppercase tracking-wider">Verified Curated Lists</div>
  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
- <template x-for="item in discoverCuratedLists" :key="item.url">
- <div class="flex flex-col justify-between p-3.5 bg-gray-50 dark:bg-darkinput rounded-xl border border-gray-100 dark:border-neutral-800 hover:border-lime-500 dark:hover:border-lime-500 transition duration-150">
+ <template x-for="item in discoverCuratedLists.filter(i => discoverCategoryFilter === 'All' || i.category === discoverCategoryFilter)" :key="item.url">
+ <div class="flex flex-col justify-between p-3.5 bg-gray-50 dark:bg-darkinput rounded-xl border border-gray-100 dark:border-neutral-800 hover:border-lime-500 dark:hover:border-[#32cd32]/60 transition duration-150">
  <div class="space-y-1">
- <div class="flex items-center justify-between">
- <span class="font-semibold text-xs dark:text-neutral-200" x-text="item.name"></span>
- <span class="text-4xs px-2 py-0.5 rounded-full font-bold uppercase tracking-wider" 
+ <div class="flex items-center justify-between gap-2">
+ <span class="font-semibold text-xs dark:text-neutral-200 flex items-center gap-1.5">
+ <span x-text="item.name"></span>
+ <span x-show="item.recommended" class="text-4xs px-1.5 py-0.5 rounded bg-lime-500/15 text-lime-700 dark:bg-[#32cd32]/15 dark:text-[#32cd32] font-bold uppercase">Recommended</span>
+ </span>
+ <span class="text-4xs px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shrink-0" 
  :class="{
  'bg-red-500/10 text-red-600 dark:text-red-400': item.category === 'Security',
- 'bg-blue-500/10 text-blue-600 dark:bg-lime-400/10 dark:text-lime-400': item.category === 'Privacy',
- 'bg-lime-500/10 text-lime-600 dark:text-lime-400': item.category === 'Ads',
- 'bg-purple-500/10 text-purple-650 dark:text-purple-400': item.category === 'Telemetry'
+ 'bg-blue-500/10 text-blue-600 dark:bg-sky-400/10 dark:text-sky-400': item.category === 'Privacy',
+ 'bg-lime-500/10 text-lime-700 dark:bg-[#32cd32]/10 dark:text-[#32cd32]': item.category === 'Ads',
+ 'bg-purple-500/10 text-purple-600 dark:text-purple-400': item.category === 'Telemetry',
+ 'bg-amber-500/10 text-amber-600 dark:text-amber-400': item.category === 'Bypass',
+ 'bg-pink-500/10 text-pink-600 dark:text-pink-400': item.category === 'Family'
  }"
  x-text="item.category">
  </span>
  </div>
  <p class="text-2xs text-gray-500 dark:text-neutral-400" x-text="item.desc"></p>
- <div class="text-3xs text-gray-400 dark:text-neutral-500 truncate animate-fade" x-text="item.url"></div>
+ <div class="text-3xs text-gray-400 dark:text-neutral-500 truncate font-mono" :title="item.url" x-text="item.url"></div>
  </div>
  <div class="mt-3 pt-2 border-t border-gray-100 dark:border-neutral-800/50 flex justify-end">
  <!-- Add / Added Button -->
  <button 
  x-show="!isAdlistAdded(item.url)"
  @click="addAdlistFromDiscover(item.name, item.url)" 
- class="px-2.5 py-1 text-3xs font-bold text-neutral-955 bg-lime-500 hover:bg-lime-600 rounded-lg transition flex items-center gap-1"
+ class="px-2.5 py-1 text-3xs font-bold text-white dark:text-neutral-950 bg-lime-500 hover:bg-lime-600 dark:bg-[#32cd32] dark:hover:bg-[#28b828] rounded-lg transition flex items-center gap-1"
  >
  <i class="mdi mdi-plus text-4xs"></i> Add to Group
  </button>
@@ -1486,15 +1623,15 @@
  </div>
  <div>
  <span class="text-gray-600 dark:text-neutral-400 block text-xs font-bold uppercase tracking-wider">Process RAM Usage</span>
- <span class="font-bold dark:text-white" x-text="stats.system.process_ram_mb > 0 ? stats.system.process_ram_mb + ' MB' : 'N/A (Windows Dev)'">0 MB</span>
+ <span class="font-bold dark:text-white" x-text="stats.system.process_ram_mb > 0 ? stats.system.process_ram_mb + ' MB' : 'N/A'">0 MB</span>
  </div>
  <div>
  <span class="text-gray-600 dark:text-neutral-400 block text-xs font-bold uppercase tracking-wider">System RAM Load</span>
- <span class="font-bold dark:text-white" x-text="stats.system.system_ram_pct > 0 ? stats.system.system_ram_pct + '%' : 'N/A (Windows Dev)'">0%</span>
+ <span class="font-bold dark:text-white" x-text="stats.system.system_ram_pct > 0 ? stats.system.system_ram_pct + '%' : 'N/A'">0%</span>
  </div>
  <div>
  <span class="text-gray-600 dark:text-neutral-400 block text-xs font-bold uppercase tracking-wider">CPU Average Load</span>
- <span class="font-bold dark:text-white" x-text="stats.system.cpu_pct > 0 ? stats.system.cpu_pct + '%' : 'N/A (Windows Dev)'">0%</span>
+ <span class="font-bold dark:text-white" x-text="stats.system.cpu_pct > 0 ? stats.system.cpu_pct + '%' : 'Low / Idle'">0%</span>
  </div>
  <div>
  <span class="text-gray-600 dark:text-neutral-400 block text-xs font-bold uppercase tracking-wider">Cached DNS Records</span>
@@ -1807,6 +1944,51 @@
  </div>
  </div>
 
+ <!-- DNS Shield & Ad-Blocking Hardening -->
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4 animate-fade">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-2">
+ <h3 class="text-lg font-bold dark:text-white">
+ <i class="mdi mdi-shield-star mr-2 text-lime-700 dark:text-lime-400"></i>DNS Shield &amp; Ad-Blocking Hardening
+ </h3>
+ <button type="button" @click="flushDnsCache()" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-slate-700 dark:text-neutral-200 rounded-lg text-2xs font-bold transition flex items-center gap-1">
+ <i class="mdi mdi-broom"></i> Flush Cache
+ </button>
+ </div>
+
+ <p class="text-xs text-gray-500 dark:text-neutral-400">Advanced protocol-level defenses against first-party tracker cloaking and silent browser DNS bypasses.</p>
+
+ <form @submit.prevent="saveDnsShieldSettings()" class="space-y-3">
+ <!-- CNAME Cloaking -->
+ <label class="flex items-start justify-between gap-4 p-3 bg-gray-50 dark:bg-neutral-950 rounded-xl border border-gray-200 dark:border-neutral-800 cursor-pointer">
+ <div>
+ <span class="text-xs font-bold text-gray-900 dark:text-white block">Unmask CNAME-Cloaked Trackers</span>
+ <span class="text-2xs text-gray-500 dark:text-neutral-400 block mt-0.5">Inspects upstream CNAME chains and blocks first-party subdomains that alias to known ad/tracking servers.</span>
+ </div>
+ <input type="checkbox" x-model="dnsShield.cname_cloaking_enabled" class="mt-1 w-4 h-4 accent-[#32cd32] shrink-0">
+ </label>
+
+ <!-- DoH Canary Blocking -->
+ <label class="flex items-start justify-between gap-4 p-3 bg-gray-50 dark:bg-neutral-950 rounded-xl border border-gray-200 dark:border-neutral-800 cursor-pointer">
+ <div>
+ <span class="text-xs font-bold text-gray-900 dark:text-white block">Block Browser DoH Auto-Bypass (Canary Domains)</span>
+ <span class="text-2xs text-gray-500 dark:text-neutral-400 block mt-0.5">Signals Firefox (<code class="font-mono">use-application-dns.net</code>) and DDR clients (<code class="font-mono">_dns.resolver.arpa</code>) to respect ZeroSink filtering.</span>
+ </div>
+ <input type="checkbox" x-model="dnsShield.block_doh_canary" class="mt-1 w-4 h-4 accent-[#32cd32] shrink-0">
+ </label>
+
+ <!-- SafeSearch Enforcement -->
+ <label class="flex items-start justify-between gap-4 p-3 bg-gray-50 dark:bg-neutral-950 rounded-xl border border-gray-200 dark:border-neutral-800 cursor-pointer">
+ <div>
+ <span class="text-xs font-bold text-gray-900 dark:text-white block">Enforce Network-Wide SafeSearch &amp; Restricted YouTube</span>
+ <span class="text-2xs text-gray-500 dark:text-neutral-400 block mt-0.5">Routes Google, Bing, DuckDuckGo, and YouTube to their official family-safe Virtual IPs for all devices.</span>
+ </div>
+ <input type="checkbox" x-model="dnsShield.safesearch_enabled" class="mt-1 w-4 h-4 accent-[#32cd32] shrink-0">
+ </label>
+
+ <button type="submit" class="py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold font-bold rounded-xl transition">Save DNS Shield</button>
+ </form>
+ </div>
+
  <!-- Privacy & Log Settings -->
  <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4 animate-fade">
  <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
@@ -2076,7 +2258,7 @@
  </label>
  </div>
  <div class="grid grid-cols-2 md:grid-cols-3 gap-3 pt-2">
- <template x-for="app in ['tiktok', 'instagram', 'snapchat', 'facebook', 'reddit', 'twitter']">
+ <template x-for="app in ['tiktok', 'instagram', 'snapchat', 'facebook', 'whatsapp', 'reddit', 'twitter']">
  <div class="flex items-center justify-between p-2.5 bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 rounded-lg text-3xs font-semibold text-slate-700 dark:text-neutral-300">
  <span x-text="app.charAt(0).toUpperCase() + app.slice(1)"></span>
  <label class="relative inline-flex items-center cursor-pointer">
@@ -2303,11 +2485,24 @@
  <i class="mdi mdi-information"></i> Your ZeroSink DNS IP Address
  </h3>
  <p class="text-sm text-gray-700 dark:text-neutral-300">
- Use the IP address below as the DNS Server setting in your device configuration:
+ Use the IP address below as the DNS Server setting in your router or device configuration:
  </p>
- <div class="flex items-center gap-3">
- <code class="text-2xl font-mono font-extrabold text-white bg-neutral-950 px-4 py-2 rounded-xl border border-neutral-800 tracking-wider select-all" x-text="stats.system.local_ip || '127.0.0.1'"></code>
- <span class="text-xs text-neutral-500 font-bold uppercase tracking-wider">(Double-click to select all)</span>
+ <div class="flex flex-wrap items-center gap-3">
+ <code id="zerosink-dns-ip" class="text-2xl font-mono font-extrabold text-white bg-neutral-950 px-4 py-2 rounded-xl border border-neutral-800 tracking-wider select-all" x-text="stats.system.local_ip || '127.0.0.1'"></code>
+ <span class="copy-wrap">
+ <button
+  type="button"
+  command="--copy"
+  commandfor="zerosink-dns-ip"
+  aria-label="Copy ZeroSink DNS IP address"
+  class="copy-btn px-3 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white border border-neutral-700 text-xs font-bold inline-flex items-center gap-1.5 transition"
+ >
+  <i class="mdi mdi-content-copy icon-copy" aria-hidden="true"></i>
+  <i class="mdi mdi-check text-[#32cd32] icon-check" aria-hidden="true"></i>
+  <span>Copy IP</span>
+ </button>
+ <span class="copy-tip" role="status"></span>
+ </span>
  </div>
  </div>
 
@@ -2322,8 +2517,8 @@
  </p>
  <ol class="list-decimal pl-4 text-xs text-gray-700 dark:text-neutral-300 space-y-2">
  <li>Log in to your router's admin panel (typically at <code class="bg-neutral-200 dark:bg-neutral-800 px-1 rounded">192.168.1.1</code> or <code class="bg-neutral-200 dark:bg-neutral-800 px-1 rounded">192.168.0.1</code>).</li>
- <li>Navigate to **WAN Settings**, **LAN Settings**, or **DHCP Settings**.</li>
- <li>Locate the **DNS Server** configuration section.</li>
+ <li>Navigate to <strong>WAN Settings</strong>, <strong>LAN Settings</strong>, or <strong>DHCP Settings</strong>.</li>
+ <li>Locate the <strong>DNS Server</strong> configuration section.</li>
  <li>Set the Primary DNS Server IP to: <code class="bg-lime-100 text-lime-700 dark:bg-brand-lime/10 dark:text-lime-400 font-bold px-1.5 py-0.5 rounded font-mono" x-text="stats.system.local_ip"></code>.</li>
  <li>Save changes and restart your router or re-connect your devices to the Wi-Fi.</li>
  </ol>
@@ -2335,11 +2530,11 @@
  <i class="mdi mdi-microsoft-windows mr-2 text-lime-700 dark:text-lime-400"></i>2. Windows Configuration
  </h3>
  <ol class="list-decimal pl-4 text-xs text-gray-700 dark:text-neutral-300 space-y-2">
- <li>Open **Settings** > **Network &amp; internet** > **Wi-Fi** or **Ethernet**.</li>
+ <li>Open <strong>Settings</strong> &gt; <strong>Network &amp; internet</strong> &gt; <strong>Wi-Fi</strong> or <strong>Ethernet</strong>.</li>
  <li>Click on the name of your active connection.</li>
- <li>Scroll down to **DNS server assignment** and click **Edit**.</li>
- <li>Select **Manual**, toggle IPv4 **On**, and enter: <code class="bg-lime-100 text-lime-700 dark:bg-brand-lime/10 dark:text-lime-400 font-bold px-1.5 py-0.5 rounded font-mono" x-text="stats.system.local_ip"></code>.</li>
- <li>Save settings. Open command prompt and run <code class="bg-neutral-200 dark:bg-neutral-800 px-1 rounded">ipconfig /flushdns</code>.</li>
+ <li>Scroll down to <strong>DNS server assignment</strong> and click <strong>Edit</strong>.</li>
+ <li>Select <strong>Manual</strong>, toggle IPv4 <strong>On</strong>, and enter: <code class="bg-lime-100 text-lime-700 dark:bg-brand-lime/10 dark:text-lime-400 font-bold px-1.5 py-0.5 rounded font-mono" x-text="stats.system.local_ip"></code>.</li>
+ <li>Save settings. Open Command Prompt and run <code class="bg-neutral-200 dark:bg-neutral-800 px-1 rounded">ipconfig /flushdns</code>.</li>
  </ol>
  </div>
 
@@ -2349,11 +2544,11 @@
  <i class="mdi mdi-apple mr-2 text-lime-700 dark:text-lime-400"></i>3. macOS Configuration
  </h3>
  <ol class="list-decimal pl-4 text-xs text-gray-700 dark:text-neutral-300 space-y-2">
- <li>Go to **System Settings** > **Network**.</li>
- <li>Select your active connection (Wi-Fi or Ethernet) and click **Details...**</li>
- <li>Select the **DNS** tab in the sidebar.</li>
- <li>Under DNS Servers, click the **+** button and enter: <code class="bg-lime-100 text-lime-700 dark:bg-brand-lime/10 dark:text-lime-400 font-bold px-1.5 py-0.5 rounded font-mono" x-text="stats.system.local_ip"></code>.</li>
- <li>Click **OK** and then **Apply** to save.</li>
+ <li>Go to <strong>System Settings</strong> &gt; <strong>Network</strong>.</li>
+ <li>Select your active connection (Wi-Fi or Ethernet) and click <strong>Details...</strong></li>
+ <li>Select the <strong>DNS</strong> tab in the sidebar.</li>
+ <li>Under DNS Servers, click the <strong>+</strong> button and enter: <code class="bg-lime-100 text-lime-700 dark:bg-brand-lime/10 dark:text-lime-400 font-bold px-1.5 py-0.5 rounded font-mono" x-text="stats.system.local_ip"></code>.</li>
+ <li>Click <strong>OK</strong> and then <strong>Apply</strong> to save.</li>
  </ol>
  </div>
 
@@ -2362,11 +2557,11 @@
  <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
  <i class="mdi mdi-cellphone mr-2 text-lime-700 dark:text-lime-400"></i>4. Mobile Devices (iOS &amp; Android)
  </h3>
- <p class="text-xs text-neutral-500 dark:text-neutral-500">Settings apply only when connected to your home Wi-Fi.</p>
+ <p class="text-xs text-neutral-500 dark:text-neutral-400">Settings apply only when connected to your home Wi-Fi.</p>
  <ol class="list-decimal pl-4 text-xs text-gray-700 dark:text-neutral-300 space-y-2">
- <li>Open your device's Wi-Fi Settings and tap the **Info (i)** or gear icon next to your network.</li>
- <li>Look for the **DNS** configuration option (often set to Automatic).</li>
- <li>Switch it to **Manual**.</li>
+ <li>Open your device's Wi-Fi Settings and tap the <strong>Info (i)</strong> or gear icon next to your network.</li>
+ <li>Look for the <strong>DNS</strong> configuration option (often set to Automatic).</li>
+ <li>Switch it to <strong>Manual</strong>.</li>
  <li>Delete existing servers and add: <code class="bg-lime-100 text-lime-700 dark:bg-brand-lime/10 dark:text-lime-400 font-bold px-1.5 py-0.5 rounded font-mono" x-text="stats.system.local_ip"></code>.</li>
  <li>Save settings.</li>
  </ol>
@@ -2414,6 +2609,11 @@
  setupError: '',
  setupMalwareList: true,
  setupTrackingList: true,
+ setupTifList: true,
+
+ // DNS Shield state
+ dnsShield: { cname_cloaking_enabled: true, block_doh_canary: true, safesearch_enabled: false },
+ discoverCategoryFilter: 'All',
 
  // Password Preview states
  showLoginPassword: false,
@@ -2443,25 +2643,18 @@
  defaultListsToSelect: [],
  customListsToSelect: [],
  uniqueDbLists: [],
- discoverCuratedLists: [
- { name: "EasyPrivacy", desc: "Advanced tracking and privacy blocklist.", category: "Privacy", url: "https://v.firebog.net/hosts/Easyprivacy.txt" },
- { name: "URLhaus Malware", desc: "Real-time malicious domain database by abuse.ch.", category: "Security", url: "https://urlhaus.abuse.ch/downloads/hostfile/" },
- { name: "OISD Basic", desc: "Cleaned and highly compatible internet blocklist.", category: "Ads", url: "https://small.oisd.nl" },
- { name: "Peter Lowe's List", desc: "Long-standing list of ad and tracking servers.", category: "Ads", url: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext" },
- { name: "Phishing Army", desc: "Protects against phishing, scam, and fraud sites.", category: "Security", url: "https://phishing.army/download/phishing_army_blocklist.txt" },
- { name: "NoCoin Cryptomining", desc: "Blocks browser-based cryptocurrency miners.", category: "Security", url: "https://raw.githubusercontent.com/hoshsadiq/adblock-nocoin-list/master/hosts.txt" },
- { name: "SmartTV Telemetry", desc: "Blocks telemetry and tracking on smart TVs.", category: "Telemetry", url: "https://v.firebog.net/hosts/AdguardTelemetry.txt" }
- ],
+ // Populated from /api/adlists/catalog (server-side verified catalogue)
+ discoverCuratedLists: [],
  
  // Data models
  stats: {
- summary: { total_queries: 0, blocked_queries: 0, allowed_queries: 0, whitelisted_queries: 0, block_rate_percent: 0 },
+ summary: { total_queries: 0, blocked_queries: 0, allowed_queries: 0, whitelisted_queries: 0, cached_queries: 0, cache_hit_rate_percent: 0, block_rate_percent: 0, compiled_domains: 0, active_adlists: 0 },
  history: [],
  top_allowed: [],
  top_blocked: [],
  top_clients: [],
  query_types: [],
- system: { db_size_bytes: 0, process_ram_mb: 0, system_ram_pct: 0, cpu_pct: 0, dns_cache_size: 0, uptime_seconds: 0 }
+ system: { db_size_bytes: 0, process_ram_mb: 0, system_ram_pct: 0, cpu_pct: 0, dns_cache_size: 0, uptime_seconds: 0, local_ip: '', version: '' }
  },
  logs: [],
  groups: [],
@@ -2536,7 +2729,7 @@
  showSslInstructions: false,
  
  // Parental & Premium State
- FRONTEND_VERSION: '1.3.6',
+ FRONTEND_VERSION: '1.3.7',
 premiumResolving: false,
   checkoutLoading: false,
 premiumActive: false,
@@ -2574,12 +2767,27 @@ premiumActive: false,
  localStorage.setItem('zerosink_theme', 'dark');
  this.theme = 'dark';
  }
- // Dark mode class toggle
- document.documentElement.classList.toggle('dark', this.theme === 'dark');
- 
- this.$watch('theme', val => {
+ // Dark mode class toggle + keep <meta name="color-scheme"> in sync so native UI matches
+ const applyScheme = (val) => {
  document.documentElement.classList.toggle('dark', val === 'dark');
- localStorage.setItem('zerosink_theme', val);
+ const meta = document.querySelector('meta[name="color-scheme"]');
+ if (meta) meta.content = val;
+ };
+ applyScheme(this.theme);
+
+ // Sync theme changes made in another tab
+ window.addEventListener('storage', (e) => {
+ if (e.key === 'zerosink_theme' && (e.newValue === 'light' || e.newValue === 'dark')) {
+ this.theme = e.newValue;
+ }
+ });
+
+ // Copy buttons (Invoker Commands with click fallback)
+ this.setupCopyButtons();
+
+ this.$watch('theme', val => {
+ applyScheme(val);
+ try { localStorage.setItem('zerosink_theme', val); } catch (_) {}
  if (this.activeTab === 'dashboard') {
  this.renderChart();
  }
@@ -2830,13 +3038,16 @@ premiumActive: false,
  },
 
  generateSetup2fa() {
+ // Cryptographically secure base32 secret (Math.random is not suitable for TOTP keys)
  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+ const bytes = new Uint8Array(32);
+ crypto.getRandomValues(bytes);
  let secret = '';
  for (let i = 0; i < 32; i++) {
- secret += chars.charAt(Math.floor(Math.random() * chars.length));
+ secret += chars.charAt(bytes[i] % 32);
  }
  this.setupTotpSecret = secret;
- this.setupTotpQrUri = `otpauth://totp/ZeroSink:${this.loginUsername || 'admin'}?secret=${secret}&issuer=ZeroSink`;
+ this.setupTotpQrUri = `otpauth://totp/ZeroSink:${encodeURIComponent(this.loginUsername || 'admin')}?secret=${secret}&issuer=ZeroSink`;
  
  this.$nextTick(() => {
  const canvas = document.getElementById('setupTotpQrCanvas');
@@ -2867,6 +3078,10 @@ premiumActive: false,
  this.setupError = "New passwords do not match.";
  return;
  }
+ if (this.setupNewPassword.length < 8) {
+ this.setupError = "New password must be at least 8 characters long.";
+ return;
+ }
  new_password = this.setupNewPassword;
  }
  
@@ -2881,6 +3096,7 @@ premiumActive: false,
  
  if (this.setupMalwareList) selected_lists.push("malware");
  if (this.setupTrackingList) selected_lists.push("tracking");
+ if (this.setupTifList) selected_lists.push("hagezi_tif_mini");
  }
  
  try {
@@ -2927,7 +3143,12 @@ premiumActive: false,
  logout() {
   this.token = '';
   localStorage.removeItem('zerosink_token');
-  this.stats = null;
+  // Reset to an empty shape (not null) so dashboard bindings never throw after sign-out
+  this.stats = {
+  summary: { total_queries: 0, blocked_queries: 0, allowed_queries: 0, whitelisted_queries: 0, cached_queries: 0, cache_hit_rate_percent: 0, block_rate_percent: 0, compiled_domains: 0, active_adlists: 0 },
+  history: [], top_allowed: [], top_blocked: [], top_clients: [], query_types: [],
+  system: { db_size_bytes: 0, process_ram_mb: 0, system_ram_pct: 0, cpu_pct: 0, dns_cache_size: 0, uptime_seconds: 0, local_ip: '', version: '' }
+  };
   this.logs = [];
   this.groups = [];
   this.selectedGroupDetails = null;
@@ -2957,7 +3178,166 @@ premiumActive: false,
  this.loadDhcpSettings();
  this.loadDhcpLeases();
  this.loadParentalStatus();
-  this.checkStripeCheckoutRedirect();
+ this.loadDnsShieldSettings();
+ this.loadCuratedCatalog();
+ this.checkStripeCheckoutRedirect();
+ },
+
+ // --- Copy button (Invoker Commands + click fallback, accessible live bubble) ---
+ setupCopyButtons() {
+ const timers = new WeakMap();
+ let lastMessage = '';
+ const report = (button, ok) => {
+ const tip = button.nextElementSibling;
+ clearTimeout(timers.get(button));
+ button.removeAttribute('data-copied');
+ button.removeAttribute('data-failed');
+ let message = ok ? 'Copied' : 'Copy failed';
+ if (message === lastMessage) message += '\u00A0';
+ lastMessage = message;
+ if (tip) tip.textContent = '';
+ void button.offsetWidth;
+ button.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+ requestAnimationFrame(() => { if (tip) tip.textContent = message; });
+ timers.set(button, setTimeout(() => {
+ button.removeAttribute('data-copied');
+ button.removeAttribute('data-failed');
+ if (tip) tip.textContent = '';
+ }, 2000));
+ };
+ const legacyCopy = (text) => {
+ const prev = document.activeElement;
+ const field = Object.assign(document.createElement('textarea'), { value: text });
+ field.setAttribute('readonly', '');
+ field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+ document.body.append(field);
+ field.select();
+ try { return document.execCommand('copy'); }
+ finally { field.remove(); prev?.focus({ preventScroll: true }); }
+ };
+ const copy = async (button, target) => {
+ const text = target.matches('input, textarea') ? target.value : target.innerText.trim();
+ if (!text) return;
+ try {
+ // The dashboard is usually served over plain http on the LAN, where navigator.clipboard is unavailable
+ if (navigator.clipboard && window.isSecureContext) {
+ await navigator.clipboard.writeText(text);
+ } else if (!legacyCopy(text)) {
+ throw new Error('Copy failed');
+ }
+ report(button, true);
+ } catch {
+ report(button, false);
+ }
+ };
+ if ('CommandEvent' in window) {
+ document.addEventListener('command', (event) => {
+ if (event.command === '--copy') copy(event.source, event.target);
+ }, true);
+ } else {
+ document.addEventListener('click', (event) => {
+ if (event.defaultPrevented) return;
+ const button = event.target.closest('button[command="--copy"]');
+ if (!button) return;
+ const target = document.getElementById(button.getAttribute('commandfor'));
+ if (target) copy(button, target);
+ });
+ }
+ },
+
+ async loadCuratedCatalog() {
+ try {
+ const resp = await this.fetchApi('/api/adlists/catalog');
+ this.discoverCuratedLists = await resp.json();
+ } catch (e) {
+ console.error('Failed loading curated blocklist catalog:', e);
+ }
+ },
+
+ async loadDnsShieldSettings() {
+ try {
+ const resp = await this.fetchApi('/api/settings/dns-shield');
+ this.dnsShield = await resp.json();
+ } catch (e) {
+ console.error('Failed loading DNS Shield settings:', e);
+ }
+ },
+
+ async saveDnsShieldSettings() {
+ try {
+ await this.fetchApi('/api/settings/dns-shield', {
+ method: 'POST',
+ headers: { 'Content-Type': 'application/json' },
+ body: JSON.stringify(this.dnsShield)
+ });
+ this.showToastMessage('DNS Shield settings saved.');
+ } catch (e) {
+ this.showToastMessage('Failed saving DNS Shield: ' + e.message, 'error');
+ }
+ },
+
+ async flushDnsCache() {
+ try {
+ const resp = await this.fetchApi('/api/dns/flush-cache', { method: 'POST' });
+ const data = await resp.json();
+ this.showToastMessage(data.message || 'DNS cache flushed.');
+ this.loadStats(false);
+ } catch (e) {
+ this.showToastMessage('Failed flushing cache: ' + e.message, 'error');
+ }
+ },
+
+ clearQueryLogs() {
+ this.openConfirmModal({
+ title: 'Clear Query Logs',
+ message: 'Permanently delete all stored DNS query logs? Dashboard statistics will reset.',
+ confirmText: 'Clear Logs',
+ danger: true,
+ onConfirm: async () => {
+ try {
+ const resp = await this.fetchApi('/api/logs', { method: 'DELETE' });
+ const data = await resp.json();
+ this.showToastMessage(`Cleared ${(data.deleted || 0).toLocaleString()} log entries.`);
+ this.logs = [];
+ this.loadStats(false);
+ } catch (e) {
+ this.showToastMessage('Failed clearing logs: ' + e.message, 'error');
+ }
+ }
+ });
+ },
+
+ // 1-click allow/block from dashboard lists and query log rows
+ async quickDomainRule(domain, type, groupName = null) {
+ if (!domain || domain === '[Hidden]') return;
+ let groupId = 1;
+ if (groupName) {
+ if (!this.groups.length) {
+ try { this.groups = await (await this.fetchApi('/api/groups')).json(); } catch (_) {}
+ }
+ const match = this.groups.find(g => g.name === groupName);
+ if (match) groupId = match.id;
+ }
+ const groupLabel = groupName || 'Default';
+ this.openConfirmModal({
+ title: type === 'allow' ? 'Whitelist Domain' : 'Blacklist Domain',
+ message: `${type === 'allow' ? 'Allow' : 'Block'} "${domain}" (and its subdomains) for the "${groupLabel}" group?`,
+ confirmText: type === 'allow' ? 'Allow' : 'Block',
+ danger: type === 'deny',
+ onConfirm: async () => {
+ try {
+ await this.fetchApi(`/api/groups/${groupId}/rules`, {
+ method: 'POST',
+ headers: { 'Content-Type': 'application/json' },
+ body: JSON.stringify({ domain: domain, type: type, is_regex: 0, replace_existing: true })
+ });
+ this.showToastMessage(`${domain} ${type === 'allow' ? 'whitelisted' : 'blacklisted'}.`);
+ if (this.activeTab === 'logs') this.loadLogs(true);
+ } catch (e) {
+ this.showToastMessage(e.message, 'error');
+ }
+ }
+ });
  },
 
    async startCheckout() {
@@ -3325,8 +3705,11 @@ premiumActive: false,
  this.defaultListsToSelect = [
  { name: "StevenBlack Base Unified (Ads/Malware)", url: "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts", checked: true },
  { name: "AdGuard DNS Filter (Ads/Tracking)", url: "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt", checked: true },
+ { name: "HaGeZi Multi Light (Ads/Trackers)", url: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/light.txt", checked: true },
+ { name: "HaGeZi Threat Intelligence (Security)", url: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.mini.txt", checked: false },
+ { name: "OISD NSFW / Adult Filter (Child Friendly)", url: "https://nsfw-small.oisd.nl", checked: false },
  { name: "StevenBlack Porn Filter (Child Friendly)", url: "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn/hosts", checked: false },
- { name: "Aegis Child Safety Filter (Child Friendly)", url: "https://raw.githubusercontent.com/0xDarkMatter/aegis-blocklist/master/hosts", checked: false }
+ { name: "HaGeZi DoH/VPN Bypass Blocker (Kids)", url: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/doh-vpn-proxy-bypass.txt", checked: false }
  ];
  this.customListsToSelect = [];
  
@@ -3513,12 +3896,23 @@ premiumActive: false,
  async compileLists() {
  this.compiling = true;
  try {
+ const startedAt = Date.now();
  await this.fetchApi(`/api/adlists/compile?group_id=${this.selectedGroupId}`, { method: 'POST' });
- this.showToastMessage("Lists compilation triggered in background.");
- // Poll group details to refresh UI status
- setTimeout(async () => {
+ this.showToastMessage("Downloading and compiling blocklists in the background...", "info");
+ // Poll until every enabled list reports a sync newer than the compile start (max ~3 min)
+ let polls = 0;
+ const poll = setInterval(async () => {
+ polls++;
  await this.loadGroupDetails(this.selectedGroupId);
+ const enabled = (this.selectedGroupDetails?.adlists || []).filter(a => a.enabled);
+ const done = enabled.every(a => a.last_updated && new Date(a.last_updated).getTime() >= startedAt - 2000);
+ if (done || polls >= 60) {
+ clearInterval(poll);
  this.compiling = false;
+ await this.loadGroups();
+ const failed = enabled.filter(a => a.last_error).length;
+ if (done) this.showToastMessage(failed ? `Compiled with ${failed} list error(s).` : 'Blocklists compiled successfully.', failed ? 'error' : 'success');
+ }
  }, 3000);
  } catch (e) {
  this.showToastMessage(e.message, "error");
@@ -3561,6 +3955,10 @@ premiumActive: false,
  
  if (this.passwordNew !== this.passwordConfirm) {
  this.passwordError = "New passwords do not match.";
+ return;
+ }
+ if (this.passwordNew.length < 8) {
+ this.passwordError = "New password must be at least 8 characters long.";
  return;
  }
  
@@ -4212,7 +4610,7 @@ x-cloak
 <p class="text-sm text-gray-600 dark:text-neutral-400 leading-relaxed" x-text="confirmModal.message"></p>
 <div class="flex items-center justify-end space-x-2 pt-5">
 <button type="button" @click="confirmModal.show = false" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-gray-700 dark:text-white text-xs font-bold rounded-xl transition" x-text="confirmModal.cancelText || 'Cancel'"></button>
-<button type="button" @click="confirmModal.onConfirm ? confirmModal.onConfirm() : null" class="px-4 py-2 text-xs font-bold rounded-xl transition text-white" :class="confirmModal.danger ? 'bg-red-500 hover:bg-red-600' : 'bg-lime-500 hover:bg-lime-600 dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold'" x-text="confirmModal.confirmText || 'Confirm'"></button>
+<button type="button" @click="const fn = confirmModal.onConfirm; confirmModal.show = false; if (fn) fn();" class="px-4 py-2 text-xs font-bold rounded-xl transition text-white" :class="confirmModal.danger ? 'bg-red-500 hover:bg-red-600' : 'bg-lime-500 hover:bg-lime-600 dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold'" x-text="confirmModal.confirmText || 'Confirm'"></button>
 </div>
 </div>
 </div>

@@ -5,7 +5,7 @@ import ipaddress
 import logging
 import re
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 import dnslib
 import httpx
 from backend.config import DNS_HOST, DNS_PORT, UPSTREAM_DNS, UPSTREAM_DNS_PROVIDER
@@ -34,50 +34,100 @@ BLOCK_REDIRECT_IP: str = _detect_local_ip()
 # Entries prefixed with "*." are wildcard patterns matching any subdomain.
 APP_CATEGORIES = {
     "social": {
-        "tiktok": ["tiktok.com", "*.tiktok.com", "tiktokv.com", "*.tiktokv.com",
-                   "ibyteimg.com", "byteoversea.com", "muscdn.com"],
+        "tiktok": [
+            "tiktok.com", "*.tiktok.com", "tiktokv.com", "*.tiktokv.com",
+            "tiktokcdn.com", "*.tiktokcdn.com", "tiktokcdn-us.com", "*.tiktokcdn-us.com",
+            "ibyteimg.com", "*.ibyteimg.com", "byteimg.com", "*.byteimg.com",
+            "byteoversea.com", "*.byteoversea.com", "muscdn.com", "*.muscdn.com",
+            "musical.ly", "*.musical.ly",
+        ],
         "instagram": ["instagram.com", "*.instagram.com", "cdninstagram.com", "*.cdninstagram.com"],
-        "snapchat": ["snapchat.com", "*.snapchat.com", "sc-cdn.net", "*.sc-cdn.net"],
-        "facebook": ["facebook.com", "*.facebook.com", "fbcdn.net", "*.fbcdn.net", "facebook.net"],
-        "reddit": ["reddit.com", "*.reddit.com", "redditmedia.com", "redditstatic.com"],
-        "twitter": ["twitter.com", "*.twitter.com", "x.com", "*.x.com", "twimg.com"],
+        "snapchat": [
+            "snapchat.com", "*.snapchat.com", "sc-cdn.net", "*.sc-cdn.net",
+            "snapkit.com", "*.snapkit.com", "snap-dev.net", "*.snap-dev.net",
+        ],
+        "facebook": [
+            "facebook.com", "*.facebook.com", "fbcdn.net", "*.fbcdn.net",
+            "facebook.net", "*.facebook.net", "fb.com", "*.fb.com", "messenger.com", "*.messenger.com",
+        ],
+        "reddit": [
+            "reddit.com", "*.reddit.com", "redd.it", "*.redd.it",
+            "redditmedia.com", "*.redditmedia.com", "redditstatic.com", "*.redditstatic.com",
+        ],
+        "twitter": [
+            "twitter.com", "*.twitter.com", "x.com", "*.x.com",
+            "twimg.com", "*.twimg.com", "t.co",
+        ],
         # WhatsApp — standalone social app with deep CDN bypass vectors
-        "whatsapp": ["whatsapp.com", "*.whatsapp.com", "whatsapp.net", "*.whatsapp.net",
-                     "fbcdn.net", "*.fbcdn.net"],
+        "whatsapp": [
+            "whatsapp.com", "*.whatsapp.com", "whatsapp.net", "*.whatsapp.net",
+            "wa.me", "*.wa.me", "fbcdn.net", "*.fbcdn.net",
+        ],
     },
     "gaming": {
         "roblox": ["roblox.com", "*.roblox.com", "rbxcdn.com", "*.rbxcdn.com"],
-        "fortnite": ["fortnite.com", "*.fortnite.com", "epicgames.com", "*.epicgames.com",
-                     "akamaized.net", "*.akamaized.net"],
-        "steam": ["steampowered.com", "*.steampowered.com", "steamcommunity.com",
-                  "steamstatic.com", "*.steamstatic.com"],
-        "minecraft": ["minecraft.net", "*.minecraft.net", "mojang.com", "*.mojang.com"],
-        "discord": ["discord.com", "*.discord.com", "discord.gg", "*.discord.gg",
-                    "discord.media", "*.discord.media",
-                    "discordapp.com", "*.discordapp.com",
-                    "discordapp.net", "*.discordapp.net"],
-        "playstation": ["playstation.com", "*.playstation.com",
-                        "playstation.net", "*.playstation.net", "sony.com"],
-        "xbox": ["xbox.com", "*.xbox.com", "xboxlive.com", "*.xboxlive.com"],
+        "fortnite": [
+            "fortnite.com", "*.fortnite.com", "epicgames.com", "*.epicgames.com",
+            "epicgames.dev", "*.epicgames.dev", "unrealengine.com", "*.unrealengine.com",
+        ],
+        "steam": [
+            "steampowered.com", "*.steampowered.com",
+            "steamcommunity.com", "*.steamcommunity.com",
+            "steamstatic.com", "*.steamstatic.com", "steamcontent.com", "*.steamcontent.com",
+        ],
+        "minecraft": ["minecraft.net", "*.minecraft.net", "mojang.com", "*.mojang.com", "minecraftservices.com", "*.minecraftservices.com"],
+        "discord": [
+            "discord.com", "*.discord.com", "discord.gg", "*.discord.gg",
+            "discord.media", "*.discord.media",
+            "discordapp.com", "*.discordapp.com",
+            "discordapp.net", "*.discordapp.net",
+        ],
+        "playstation": [
+            "playstation.com", "*.playstation.com",
+            "playstation.net", "*.playstation.net",
+            "sonyentertainmentnetwork.com", "*.sonyentertainmentnetwork.com",
+        ],
+        "xbox": [
+            "xbox.com", "*.xbox.com", "xboxlive.com", "*.xboxlive.com",
+            "xboxservices.com", "*.xboxservices.com", "gamepass.com", "*.gamepass.com",
+        ],
     },
     "entertainment": {
-        "youtube": ["youtube.com", "*.youtube.com", "ytimg.com", "*.ytimg.com",
-                    "ggpht.com", "googlevideo.com", "*.googlevideo.com", "youtu.be"],
-        "netflix": ["netflix.com", "*.netflix.com",
-                    "nflxvideo.net", "*.nflxvideo.net",
-                    "nflxext.com", "*.nflxext.com",
-                    "nflximg.net", "*.nflximg.net",
-                    "nflxso.net", "*.nflxso.net"],
-        "twitch": ["twitch.tv", "*.twitch.tv", "ttvnw.net", "*.ttvnw.net"],
-        "disney": ["disneyplus.com", "*.disneyplus.com",
-                   "disney.com", "*.disney.com",
-                   "disney-plus.net", "*.disney-plus.net",
-                   "media.dssott.com", "*.media.dssott.com"],
-        "prime": ["primevideo.com", "*.primevideo.com", "amazonvideo.com"],
+        "youtube": [
+            "youtube.com", "*.youtube.com", "ytimg.com", "*.ytimg.com",
+            "ggpht.com", "*.ggpht.com", "googlevideo.com", "*.googlevideo.com",
+            "youtu.be", "*.youtu.be", "youtube-nocookie.com", "*.youtube-nocookie.com",
+        ],
+        "netflix": [
+            "netflix.com", "*.netflix.com",
+            "nflxvideo.net", "*.nflxvideo.net",
+            "nflxext.com", "*.nflxext.com",
+            "nflximg.net", "*.nflximg.net",
+            "nflxso.net", "*.nflxso.net",
+        ],
+        "twitch": ["twitch.tv", "*.twitch.tv", "ttvnw.net", "*.ttvnw.net", "jtvnw.net", "*.jtvnw.net"],
+        "disney": [
+            "disneyplus.com", "*.disneyplus.com",
+            "disney.com", "*.disney.com",
+            "disney-plus.net", "*.disney-plus.net",
+            "dssott.com", "*.dssott.com",
+            "bamgrid.com", "*.bamgrid.com",
+        ],
+        "prime": [
+            "primevideo.com", "*.primevideo.com",
+            "amazonvideo.com", "*.amazonvideo.com",
+            "aiv-cdn.net", "*.aiv-cdn.net",
+        ],
     },
     "adult": {
-        "all": ["pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "redtube.com", "youporn.com"]
-    }
+        "all": [
+            "pornhub.com", "*.pornhub.com", "phncdn.com", "*.phncdn.com",
+            "xvideos.com", "*.xvideos.com", "xnxx.com", "*.xnxx.com",
+            "xhamster.com", "*.xhamster.com", "redtube.com", "*.redtube.com",
+            "youporn.com", "*.youporn.com", "spankbang.com", "*.spankbang.com",
+            "onlyfans.com", "*.onlyfans.com", "chaturbate.com", "*.chaturbate.com",
+        ]
+    },
 }
 
 COMPILED_EXACT = {}
@@ -177,7 +227,9 @@ DOH_PROVIDERS = {
 # Caches
 CLIENTS_CACHE = []
 CUSTOM_RULES_CACHE = {}  # group_id -> {"allow": set(), "deny": set(), "allow_regex": list(), "deny_regex": list()}
+ADLIST_EXCEPTIONS_CACHE = {}  # group_id -> set(domains) from upstream @@|| rules
 DNS_CACHE = {}          # (qtype, qname, group_id) -> (reply_bytes, expire_time, is_blocked)
+MAX_DNS_CACHE_SIZE = 10000
 UPSTREAM_DNS_CACHE = []
 UPSTREAM_DNS_PROVIDER_CACHE = "cloudflare"  # active provider key
 LOCAL_DNS_CACHE = {}    # domain -> { 'A': [ip1], 'AAAA': [ip2] }
@@ -187,15 +239,60 @@ PREMIUM_ACTIVE = False
 DOWNTIME_SCHED_CACHE = {}  # group_id -> list of schedules
 GROUP_APP_BLOCKS_CACHE = {} # group_id -> {category: set of app_names}
 
-# Global State
+# Global State & DNS Shield Protections
 BLOCKING_DISABLED_UNTIL = 0.0
 PRIVACY_MODE = 0
+CNAME_CLOAKING_ENABLED = True
+BLOCK_DOH_CANARY = True
+SAFESEARCH_ENABLED = False
+
+# Browser DoH / Private DNS auto-upgrade canary domains
+DOH_CANARY_DOMAINS = {
+    "use-application-dns.net",
+    "_dns.resolver.arpa",
+    "resolver.arpa",
+}
+
+# SafeSearch enforcement mappings
+GOOGLE_SAFESEARCH_RE = re.compile(
+    r"^(www\.)?google\.(com|ad|ae|al|am|as|at|az|ba|be|bf|bg|bi|bj|bs|bt|by|ca|cat|cd|cf|cg|ch|ci|cl|cm|cn|"
+    r"co\.[a-z]{2}|com\.[a-z]{2,3}|cv|cz|de|dj|dk|dm|dz|ee|es|fi|fm|fr|ga|ge|gg|gl|gm|gp|gr|gy|hn|hr|ht|hu|"
+    r"ie|im|iq|is|it|je|jo|kg|ki|kz|la|li|lk|lt|lu|lv|md|me|mg|mk|ml|mn|ms|mu|mv|mw|ne|nl|no|nr|nu|pl|pn|ps|"
+    r"pt|ro|rs|ru|rw|sc|se|sh|si|sk|sm|sn|so|sr|st|td|tg|tk|tl|tm|tn|to|tt|vg|vu|ws)$"
+)
+SAFESEARCH_HOSTS = {
+    "www.bing.com": {"A": ["204.79.197.220"], "AAAA": []},
+    "bing.com": {"A": ["204.79.197.220"], "AAAA": []},
+    "duckduckgo.com": {"A": ["52.142.124.215"], "AAAA": []},
+    "www.duckduckgo.com": {"A": ["52.142.124.215"], "AAAA": []},
+    "start.duckduckgo.com": {"A": ["52.142.124.215"], "AAAA": []},
+    "safe.duckduckgo.com": {"A": ["52.142.124.215"], "AAAA": []},
+    "www.youtube.com": {"A": ["216.239.38.119"], "AAAA": ["2001:4860:4802:32::77"]},
+    "m.youtube.com": {"A": ["216.239.38.119"], "AAAA": ["2001:4860:4802:32::77"]},
+    "youtubei.googleapis.com": {"A": ["216.239.38.119"], "AAAA": ["2001:4860:4802:32::77"]},
+    "youtube.googleapis.com": {"A": ["216.239.38.119"], "AAAA": ["2001:4860:4802:32::77"]},
+    "www.youtube-nocookie.com": {"A": ["216.239.38.119"], "AAAA": ["2001:4860:4802:32::77"]},
+}
 
 # Shared httpx AsyncClient for DoH (created lazily on first use)
 _DOH_CLIENT: httpx.AsyncClient = None
 
-# Log queue for non-blocking database writes
-log_queue = asyncio.Queue()
+# Bounded log queue for non-blocking database writes (protects 512MB RAM under query floods)
+log_queue = asyncio.Queue(maxsize=5000)
+
+
+def _cache_dns_response(cache_key: tuple, value: tuple, now: float):
+    """Insert into DNS_CACHE with bounded capacity to prevent OOM during random-subdomain floods."""
+    if len(DNS_CACHE) >= MAX_DNS_CACHE_SIZE and cache_key not in DNS_CACHE:
+        expired = [k for k, v in DNS_CACHE.items() if now >= v[1]]
+        for k in expired:
+            DNS_CACHE.pop(k, None)
+        if len(DNS_CACHE) >= MAX_DNS_CACHE_SIZE:
+            # Evict ~10% oldest inserted entries
+            evict_count = max(1, MAX_DNS_CACHE_SIZE // 10)
+            for k in list(DNS_CACHE.keys())[:evict_count]:
+                DNS_CACHE.pop(k, None)
+    DNS_CACHE[cache_key] = value
 
 
 def reload_clients_cache():
@@ -322,6 +419,72 @@ def reload_privacy_mode():
     except Exception as e:
         logger.error(f"Failed to reload privacy mode: {e}")
         PRIVACY_MODE = 0
+
+
+def reload_adlist_exceptions_cache():
+    """Load upstream @@|| exception domains per group into memory for O(1) resolution."""
+    global ADLIST_EXCEPTIONS_CACHE
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT group_id, domain FROM compiled_exceptions")
+        rows = cursor.fetchall()
+        conn.close()
+
+        new_cache = {}
+        for r in rows:
+            gid = r["group_id"]
+            if gid not in new_cache:
+                new_cache[gid] = set()
+            new_cache[gid].add(r["domain"].strip().lower())
+        ADLIST_EXCEPTIONS_CACHE = new_cache
+        total_exc = sum(len(v) for v in new_cache.values())
+        logger.info(f"Loaded {total_exc} upstream adlist exceptions across {len(new_cache)} groups.")
+    except Exception as e:
+        logger.debug(f"Could not reload adlist exceptions cache: {e}")
+        ADLIST_EXCEPTIONS_CACHE = {}
+
+
+def reload_dns_shield_settings():
+    """Load CNAME cloaking, DoH canary blocking, and SafeSearch settings from database."""
+    global CNAME_CLOAKING_ENABLED, BLOCK_DOH_CANARY, SAFESEARCH_ENABLED
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT key, value FROM settings WHERE key IN ('cname_cloaking_enabled', 'block_doh_canary', 'safesearch_enabled')"
+        )
+        rows = {r["key"]: r["value"] for r in cursor.fetchall()}
+        conn.close()
+
+        CNAME_CLOAKING_ENABLED = rows.get("cname_cloaking_enabled", "1") == "1"
+        BLOCK_DOH_CANARY = rows.get("block_doh_canary", "1") == "1"
+        SAFESEARCH_ENABLED = rows.get("safesearch_enabled", "0") == "1"
+        logger.info(
+            f"Loaded DNS Shield settings: cname_cloaking={CNAME_CLOAKING_ENABLED}, "
+            f"block_doh_canary={BLOCK_DOH_CANARY}, safesearch={SAFESEARCH_ENABLED}"
+        )
+    except Exception as e:
+        logger.error(f"Failed to reload DNS shield settings: {e}")
+
+
+def reload_blocking_pause_state():
+    """Restore persisted pause timer across service restarts."""
+    global BLOCKING_DISABLED_UNTIL
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT value FROM settings WHERE key = 'blocking_disabled_until'")
+        row = cursor.fetchone()
+        conn.close()
+        if row and row["value"]:
+            until = float(row["value"])
+            BLOCKING_DISABLED_UNTIL = until if until > time.time() else 0.0
+        else:
+            BLOCKING_DISABLED_UNTIL = 0.0
+    except Exception as e:
+        logger.error(f"Failed to reload blocking pause state: {e}")
+        BLOCKING_DISABLED_UNTIL = 0.0
 
 def reload_upstream_dns_cache():
     """Load and cache upstream DNS servers from database settings or fallback."""
@@ -707,9 +870,9 @@ async def forward_dns_tcp(data: bytes, upstreams: list = None, timeout: float = 
     return first_res
 
 def create_sinkhole_response(record: dnslib.DNSRecord, qname: str, qtype_str: str) -> bytes:
-    """Create a sinkhole DNS response (0.0.0.0 for A, :: for AAAA)."""
+    """Create a fast sinkhole DNS response (0.0.0.0 for A, :: for AAAA, NODATA for HTTPS/SVCB)."""
     reply = record.reply()
-    
+
     if qtype_str == "A":
         reply.add_answer(dnslib.RR(
             rname=record.q.qname,
@@ -726,10 +889,20 @@ def create_sinkhole_response(record: dnslib.DNSRecord, qname: str, qtype_str: st
             ttl=300,
             rdata=dnslib.AAAA("::")
         ))
+    elif qtype_str in ("HTTPS", "SVCB", "TYPE65", "TYPE64"):
+        # Return NOERROR with empty answer (NODATA) per RFC 9460 so modern browsers
+        # do not misinterpret NXDOMAIN while A/AAAA return 0.0.0.0 / ::.
+        pass
     else:
-        # Return NXDOMAIN or NOERROR with empty answer
         reply.header.rcode = dnslib.RCODE.NXDOMAIN
-        
+
+    return reply.pack()
+
+
+def create_nxdomain_response(record: dnslib.DNSRecord) -> bytes:
+    """Create a pure NXDOMAIN DNS response (used for DoH canary signalling)."""
+    reply = record.reply()
+    reply.header.rcode = dnslib.RCODE.NXDOMAIN
     return reply.pack()
 
 
@@ -739,7 +912,7 @@ def create_redirect_response(record: dnslib.DNSRecord, qname: str, qtype_str: st
     Create a DNS response that resolves a blocked domain to the Pi's own IP
     so that HTTP/HTTPS browser connections land on ZeroSink's web server
     and receive a context-aware blockpage instead of a browser error.
-    Only used for web browser (A/AAAA) queries; other types fall back to sinkhole.
+    Only used for Parental Control / Custom Rule blocks; adlist blocks use 0.0.0.0 sinkhole.
     """
     reply = record.reply()
     if qtype_str == "A":
@@ -750,8 +923,8 @@ def create_redirect_response(record: dnslib.DNSRecord, qname: str, qtype_str: st
             ttl=10,  # Short TTL so the block can be released quickly
             rdata=dnslib.A(redirect_ip)
         ))
-    elif qtype_str == "AAAA":
-        # Return NOERROR with no AAAA answer so the client falls back to A
+    elif qtype_str in ("AAAA", "HTTPS", "SVCB", "TYPE65", "TYPE64"):
+        # Return NOERROR with empty answer (NODATA) so clients fall back cleanly to A
         pass
     else:
         reply.header.rcode = dnslib.RCODE.NXDOMAIN
@@ -802,21 +975,60 @@ def create_local_dns_response(record: dnslib.DNSRecord, ips: list, qtype_str: st
 #   A / AAAA queries for hostnames with a public TLD → likely web traffic.
 # We also maintain a small blocklist-wide flag: _WEB_QUERY_TYPES captures
 # query types that browsers exclusively issue for web navigation.
-_WEB_QTYPE_REDIRECT = {"A", "AAAA"}
+_WEB_QTYPE_REDIRECT = {"A", "AAAA", "HTTPS", "SVCB", "TYPE65", "TYPE64"}
+
+
+def _get_safesearch_ips(qname: str) -> dict:
+    """Return SafeSearch VIP mapping {'A': [...], 'AAAA': [...]} if qname is a supported search engine."""
+    if qname in SAFESEARCH_HOSTS:
+        return SAFESEARCH_HOSTS[qname]
+    if GOOGLE_SAFESEARCH_RE.match(qname):
+        return {"A": ["216.239.38.120"], "AAAA": ["2001:4860:4802:32::78"]}
+    return None
+
+
+def _is_domain_blocked_for_group(group_id: int, target_domain: str, custom_rules: dict) -> tuple[bool, str, str]:
+    """
+    Evaluate a domain (or CNAME target) against a group's parental controls,
+    custom blacklist, upstream adlist exceptions, and compiled blocklists.
+    Returns (is_blocked, status_label, reason_type).
+    """
+    hierarchy = get_domains_to_check(target_domain)
+    if not hierarchy:
+        return False, None, None
+
+    # 1. Parental controls (downtime and category blocks)
+    is_parental_blocked, parental_status = check_parental_controls(group_id, hierarchy)
+    if is_parental_blocked:
+        reason = "schedule" if (parental_status and "Downtime" in parental_status) else "custom"
+        return True, parental_status, reason
+
+    # 2. Custom blacklist (exact & regex) — always overrides upstream @@|| exceptions
+    deny_set = custom_rules.get("deny", set())
+    deny_regex = custom_rules.get("deny_regex", [])
+    blacklisted = not deny_set.isdisjoint(hierarchy)
+    if not blacklisted and deny_regex:
+        blacklisted = any(pattern.search(target_domain) for pattern in deny_regex)
+    if blacklisted:
+        return True, "Blocked", "custom"
+
+    # 3. Upstream adlist @@|| exceptions
+    group_exceptions = ADLIST_EXCEPTIONS_CACHE.get(group_id)
+    if group_exceptions and not group_exceptions.isdisjoint(hierarchy):
+        return False, None, None
+
+    # 4. Compiled adlists -> fast 0.0.0.0 sinkhole ('adlist')
+    if is_domain_in_blocklist(group_id, hierarchy):
+        return True, "Blocked", "adlist"
+
+    return False, None, None
 
 
 async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
     """
     Main DNS query resolver.
-    Checks rules, manages caching, and forwards if clean.
-    
-    Block redirect behaviour:
-    - If the blocked query is an A/AAAA type for a public domain, we resolve
-      it to the Pi's own IP (BLOCK_REDIRECT_IP) so that HTTP/HTTPS traffic
-      lands on ZeroSink's web server and receives a themed blockpage.
-    - Non-web infrastructure queries (AAAA-only, MX, TXT, SRV …) continue
-      to receive a standard sinkhole (0.0.0.0 / NXDOMAIN) to avoid browsers
-      hanging with infinite loading spinners.
+    Checks rules, enforces DoH canary / SafeSearch / CNAME-cloaking shields,
+    manages bounded TTL caching, and forwards allowed queries upstream.
     """
     start_time = time.time()
     try:
@@ -831,28 +1043,26 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
     q = record.questions[0]
     qname = str(q.qname).strip('.').lower()
     qtype_str = str(dnslib.QTYPE.get(q.qtype))
-    
+
     # 1. Resolve client group
     group_id, group_name, client_name = get_client_info(client_ip)
-    
+
     # 2. Check cache first
     cache_key = (q.qtype, qname, group_id)
     now = time.time()
     if cache_key in DNS_CACHE:
         cached_data, expire_time, is_blocked = DNS_CACHE[cache_key]
         if now < expire_time:
-            # Reconstruct response to update Transaction ID
             cached_record = dnslib.DNSRecord.parse(cached_data)
             cached_record.header.id = record.header.id
             reply_bytes = cached_record.pack()
-            
-            # Log cached transaction
+
             status = "Blocked (Cached)" if is_blocked else "Allowed (Cached)"
             reply_time = (time.time() - start_time) * 1000.0
             log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
             return reply_bytes
         else:
-            del DNS_CACHE[cache_key]
+            DNS_CACHE.pop(cache_key, None)
 
     # Intercept Local DNS Records (A/AAAA)
     if qname in LOCAL_DNS_CACHE:
@@ -860,95 +1070,99 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
         if qtype_str in records_for_domain and records_for_domain[qtype_str]:
             reply_bytes = create_local_dns_response(record, records_for_domain[qtype_str], qtype_str)
             status = "Allowed (Local DNS)"
-            DNS_CACHE[cache_key] = (reply_bytes, now + 300, False)
+            _cache_dns_response(cache_key, (reply_bytes, now + 300, False), now)
+            reply_time = (time.time() - start_time) * 1000.0
+            log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
+            return reply_bytes
+        elif qtype_str in ("AAAA", "HTTPS", "SVCB", "TYPE65", "TYPE64") and (records_for_domain.get("A") or records_for_domain.get("AAAA")):
+            # Return NODATA for AAAA/HTTPS when a local DNS host has an A record so clients don't leak upstream
+            reply_bytes = record.reply().pack()
+            status = "Allowed (Local DNS)"
+            _cache_dns_response(cache_key, (reply_bytes, now + 300, False), now)
             reply_time = (time.time() - start_time) * 1000.0
             log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
             return reply_bytes
 
-    # 3. Form domain match hierarchy
+    # 3. Form domain match hierarchy & check custom whitelist
     domains_to_check = get_domains_to_check(qname)
-    
-    # 4. Check custom rules
     custom_rules = CUSTOM_RULES_CACHE.get(group_id, {"allow": set(), "deny": set(), "allow_regex": [], "deny_regex": []})
-    
     allow_set = custom_rules.get("allow", set())
     allow_regex = custom_rules.get("allow_regex", [])
 
-    # Custom Whitelist Rule Check (exact & regex)
     whitelisted = not allow_set.isdisjoint(domains_to_check)
     if not whitelisted and allow_regex:
         whitelisted = any(pattern.search(qname) for pattern in allow_regex)
-                
+
     status = None
     reply_bytes = None
-    # Track the type of block for blockpage context
-    block_reason_type = None  # "custom" | "schedule" | None
-    
+    block_reason_type = None  # "adlist" | "custom" | "schedule" | "canary" | None
+
     if is_blocking_disabled():
         status = "Allowed (Bypassed)"
     elif whitelisted:
         status = "Allowed (Whitelist)"
     else:
-        # Check parental controls (downtime and category blocks)
-        is_parental_blocked, parental_status = check_parental_controls(group_id, domains_to_check)
-        if is_parental_blocked:
-            status = parental_status
-            # Downtime statuses always contain "Downtime" in their label
-            if parental_status and "Downtime" in parental_status:
-                block_reason_type = "schedule"
-            else:
-                block_reason_type = "custom"
-        else:
-            # Check custom blacklist (exact & regex)
-            deny_set = custom_rules.get("deny", set())
-            deny_regex = custom_rules.get("deny_regex", [])
+        # 4a. Browser DoH Bypass Canary Protection (Mozilla use-application-dns.net & RFC 9462 DDR)
+        if BLOCK_DOH_CANARY and not DOH_CANARY_DOMAINS.isdisjoint(domains_to_check or [qname]):
+            reply_bytes = create_nxdomain_response(record)
+            status = "Blocked (DoH Canary)"
+            _cache_dns_response(cache_key, (reply_bytes, now + 300, True), now)
+            reply_time = (time.time() - start_time) * 1000.0
+            log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
+            return reply_bytes
 
-            blacklisted = not deny_set.isdisjoint(domains_to_check)
-            if not blacklisted and deny_regex:
-                blacklisted = any(pattern.search(qname) for pattern in deny_regex)
-                        
-            if blacklisted:
-                status = "Blocked"
-                block_reason_type = "custom"
-            else:
-                # Check compiled adlists
-                if is_domain_in_blocklist(group_id, domains_to_check):
-                    status = "Blocked"
-                    block_reason_type = "custom"
+        # 4b. Evaluate Parental Controls, Custom Blacklist, Upstream Exceptions, and Adlists
+        is_blocked, block_status, reason_type = _is_domain_blocked_for_group(group_id, qname, custom_rules)
+        if is_blocked:
+            status = block_status
+            block_reason_type = reason_type
+
+        # 4c. Network-Wide SafeSearch Enforcement (if domain is not blocked)
+        if not is_blocked and SAFESEARCH_ENABLED:
+            ss_ips = _get_safesearch_ips(qname)
+            if ss_ips is not None:
+                if qtype_str in ("A", "AAAA") and ss_ips.get(qtype_str):
+                    reply_bytes = create_local_dns_response(record, ss_ips[qtype_str], qtype_str)
+                    status = "Allowed (SafeSearch)"
+                    _cache_dns_response(cache_key, (reply_bytes, now + 300, False), now)
+                    reply_time = (time.time() - start_time) * 1000.0
+                    log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
+                    return reply_bytes
+                elif qtype_str in ("AAAA", "HTTPS", "SVCB", "TYPE65", "TYPE64"):
+                    # Return NODATA so browsers use the enforced SafeSearch IPv4/IPv6 VIP without ECH bypass
+                    reply_bytes = record.reply().pack()
+                    status = "Allowed (SafeSearch)"
+                    _cache_dns_response(cache_key, (reply_bytes, now + 300, False), now)
+                    reply_time = (time.time() - start_time) * 1000.0
+                    log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
+                    return reply_bytes
 
     # 5. Handle block
     if status and status.startswith("Blocked"):
-        # Determine whether this is a web-browser query that can receive a
-        # redirect to our blockpage, or whether it is background infrastructure
-        # traffic that should receive a standard sinkhole response.
-        #
-        # Redirect criteria:
-        #   - A or AAAA record type (HTTP/HTTPS navigation)
-        #   - Domain has at least one dot (not a bare label like "localhost")
-        #   - The domain is not purely internal / numeric
-        is_web_query = (
-            qtype_str in _WEB_QTYPE_REDIRECT
+        # Adlist blocks always receive an instant 0.0.0.0 / :: sinkhole (300s TTL) so ad slots collapse
+        # immediately without opening TCP sockets to the Pi Zero web server.
+        # Parental Control & Custom Blacklist blocks use the context-aware blockpage redirect (10s TTL).
+        use_blockpage_redirect = (
+            block_reason_type in ("custom", "schedule")
+            and qtype_str in _WEB_QTYPE_REDIRECT
             and "." in qname
             and not qname.replace(".", "").isdigit()
+            and BLOCK_REDIRECT_IP
+            and BLOCK_REDIRECT_IP != "127.0.0.1"
         )
 
-        if is_web_query and BLOCK_REDIRECT_IP and BLOCK_REDIRECT_IP != "127.0.0.1":
-            # Redirect A queries to Pi IP; for AAAA return an empty answer so
-            # the client falls back to A and still reaches the blockpage.
+        if use_blockpage_redirect:
             reply_bytes = create_redirect_response(record, qname, qtype_str, BLOCK_REDIRECT_IP)
-            # Short TTL (10s) so blocks release quickly; cache with is_blocked=True
-            DNS_CACHE[cache_key] = (reply_bytes, now + 10, True)
+            _cache_dns_response(cache_key, (reply_bytes, now + 10, True), now)
             logger.debug(f"Block redirect: {qname} -> {BLOCK_REDIRECT_IP} ({block_reason_type})")
         else:
-            # Standard sinkhole for non-web or local-only deployments
             reply_bytes = create_sinkhole_response(record, qname, qtype_str)
-            DNS_CACHE[cache_key] = (reply_bytes, now + 300, True)
+            _cache_dns_response(cache_key, (reply_bytes, now + 300, True), now)
     else:
         # 6. Forward to upstream
         if not status:
             status = "Allowed (Forwarded)"
 
-        # Use DoH for all providers except 'custom' (which uses plain UDP/TCP)
         active_provider = UPSTREAM_DNS_PROVIDER_CACHE
         if active_provider == "custom":
             if protocol == "UDP":
@@ -957,17 +1171,41 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
                 reply_bytes = await forward_dns_tcp(data)
         else:
             reply_bytes = await forward_dns_doh(data, provider_key=active_provider)
-            
+
         if reply_bytes:
-            # Parse answer and extract TTL for caching
             try:
                 reply_record = dnslib.DNSRecord.parse(reply_bytes)
-                ttl = get_min_ttl(reply_record)
-                DNS_CACHE[cache_key] = (reply_bytes, now + ttl, False)
+                cname_blocked = False
+
+                # 6b. CNAME Cloaking Inspection — unmask first-party subdomains aliasing to blocked trackers
+                if CNAME_CLOAKING_ENABLED and not whitelisted and not is_blocking_disabled():
+                    for rr in reply_record.rr:
+                        if rr.rtype == dnslib.QTYPE.CNAME:
+                            cname_target = str(rr.rdata.label).strip(".").lower()
+                            if not cname_target:
+                                continue
+                            cname_chain = get_domains_to_check(cname_target)
+                            cname_whitelisted = not allow_set.isdisjoint(cname_chain)
+                            if not cname_whitelisted and allow_regex:
+                                cname_whitelisted = any(p.search(cname_target) for p in allow_regex)
+                            if cname_whitelisted:
+                                continue
+
+                            c_blocked, _, _ = _is_domain_blocked_for_group(group_id, cname_target, custom_rules)
+                            if c_blocked:
+                                logger.info(f"Blocked CNAME-cloaked tracker: {qname} -> {cname_target}")
+                                reply_bytes = create_sinkhole_response(record, qname, qtype_str)
+                                status = "Blocked (CNAME Cloak)"
+                                _cache_dns_response(cache_key, (reply_bytes, now + 300, True), now)
+                                cname_blocked = True
+                                break
+
+                if not cname_blocked:
+                    ttl = get_min_ttl(reply_record)
+                    _cache_dns_response(cache_key, (reply_bytes, now + ttl, False), now)
             except Exception:
                 pass
         else:
-            # Server failure to forward
             reply = record.reply()
             reply.header.rcode = dnslib.RCODE.SERVFAIL
             reply_bytes = reply.pack()
@@ -976,7 +1214,7 @@ async def resolve_dns(data: bytes, client_ip: str, protocol: str) -> bytes:
     # Log query
     reply_time = (time.time() - start_time) * 1000.0
     log_query(client_ip, client_name, qname, qtype_str, status, group_name, reply_time)
-    
+
     return reply_bytes
 
 def log_query(client_ip: str, client_name: str, domain: str, query_type: str, status: str, group_name: str, reply_time_ms: float):
@@ -996,7 +1234,7 @@ def log_query(client_ip: str, client_name: str, domain: str, query_type: str, st
         logged_name = "Anonymous Client"
         
     log_entry = {
-        "timestamp": datetime.utcnow().isoformat() + "Z",
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
         "client_ip": logged_ip,
         "client_name": logged_name,
         "domain": logged_domain,
@@ -1005,7 +1243,10 @@ def log_query(client_ip: str, client_name: str, domain: str, query_type: str, st
         "group_name": group_name,
         "reply_time_ms": reply_time_ms
     }
-    log_queue.put_nowait(log_entry)
+    try:
+        log_queue.put_nowait(log_entry)
+    except asyncio.QueueFull:
+        pass
 
 def prune_query_logs():
     """Delete query logs older than the retention setting."""
@@ -1140,23 +1381,25 @@ class DNSUDPProtocol(asyncio.DatagramProtocol):
                 logger.error(f"Failed sending UDP response to {addr}: {e}")
 
 async def handle_dns_tcp(reader, writer):
-    """TCP request handler for the DNS server."""
+    """TCP request handler for the DNS server with idle/read timeouts."""
     addr = writer.get_extra_info('peername')
     client_ip = addr[0] if addr else "unknown"
     try:
         while True:
-            len_bytes = await reader.readexactly(2)
+            len_bytes = await asyncio.wait_for(reader.readexactly(2), timeout=10.0)
             if not len_bytes:
                 break
             length = int.from_bytes(len_bytes, byteorder='big')
-            data = await reader.readexactly(length)
-            
+            if length <= 0 or length > 4096:
+                break
+            data = await asyncio.wait_for(reader.readexactly(length), timeout=10.0)
+
             reply = await resolve_dns(data, client_ip, "TCP")
             if reply:
                 resp_len = len(reply).to_bytes(2, byteorder='big')
                 writer.write(resp_len + reply)
                 await writer.drain()
-    except asyncio.IncompleteReadError:
+    except (asyncio.IncompleteReadError, asyncio.TimeoutError):
         pass
     except Exception as e:
         logger.error(f"TCP DNS server error for {client_ip}: {e}")
@@ -1171,18 +1414,21 @@ async def start_dns_servers():
     """Start the UDP and TCP DNS servers on the configured port."""
     global BLOCK_REDIRECT_IP
     loop = asyncio.get_running_loop()
-    
+
     # Refresh the block-redirect IP at server start (in case interface came up after module import)
     BLOCK_REDIRECT_IP = _detect_local_ip()
     logger.info(f"Block redirect IP set to: {BLOCK_REDIRECT_IP}")
-    
+
     # Reload caches initially
     reload_clients_cache()
     reload_custom_rules_cache()
+    reload_adlist_exceptions_cache()
     reload_upstream_dns_cache()
     reload_upstream_dns_provider_cache()
     reload_local_dns_cache()
     reload_privacy_mode()
+    reload_dns_shield_settings()
+    reload_blocking_pause_state()
     reload_premium_cache()
     reload_parental_rules_cache()
     

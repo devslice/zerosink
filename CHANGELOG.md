@@ -2,6 +2,48 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.7] - 2026-12-10
+
+### Added
+
+- **🛡️ DNS Shield & Ad-Blocking Hardening**:
+  - **CNAME Cloaking Unmasking**: Inspects upstream `CNAME` chains and sinkholes first-party subdomains that alias to known ad/tracking domains.
+  - **Browser DoH Bypass Canary Blocking**: Responds with `NXDOMAIN` to `use-application-dns.net` and `_dns.resolver.arpa` (RFC 9462 DDR) so browsers respect local ZeroSink filtering.
+  - **Network-Wide SafeSearch & Restricted YouTube**: Optional DNS VIP enforcement for Google, Bing, DuckDuckGo, and YouTube.
+  - **DNS Shield UI Card & Cache Flush**: New Settings card (`GET/POST /api/settings/dns-shield`) and instant `POST /api/dns/flush-cache` button on both the Dashboard and Settings.
+- **📋 Upgraded Blocklist Catalogue & Compiler (`backend/lists.py`)**:
+  - Added 23 verified, live curated blocklists (HaGeZi Multi Light/Normal/Pro, HaGeZi Threat Intelligence Mini, HaGeZi Native Telemetry for Windows/Apple/Amazon, HaGeZi DoH/VPN Bypass, HaGeZi Fake/Scam, HaGeZi Pop-Up Ads, OISD Small/Big/NSFW, Perflyst Smart-TV, Dandelion Sprout Anti-Malware, URLhaus GitLab mirror, EasyPrivacy, Peter Lowe, Phishing Army, NoCoin, StevenBlack).
+  - Auto-migrates dead/404/410 blocklist URLs (`urlhaus.abuse.ch`, `0xDarkMatter/aegis-blocklist`, `firebog/AdguardTelemetry`) to active replacements during DB initialization.
+  - Added gzip streaming, strict domain validation, cosmetic/scriptlet/path/modifier filtering, AdGuard `@@||` upstream exception support (`compiled_exceptions`), `$badfilter` cancellation support, and per-adlist `domain_count`, `last_updated`, and `last_error` tracking.
+- **⚡ Query Log & Dashboard Enhancements**:
+  - Added 1-click **Allow / Block** quick-rule buttons directly on Query Log rows and Top Blocked / Top Allowed dashboard lists.
+  - Added **Clear Logs** (`DELETE /api/logs`) and real-time compiled rule/list counters and cache hit rate KPIs on the Dashboard.
+  - Added category filter pills (`All`, `Ads`, `Privacy`, `Security`, `Telemetry`, `Bypass`, `Family`) to the Blocklist Discovery panel.
+  - Added WhatsApp to the Social Media category in Parental Controls UI and expanded wildcard CDN coverage across Social, Gaming, Entertainment, and Adult categories.
+- **🧪 Expanded Unit Tests**: Added `tests/test_adblock_security.py` covering list parsing, SSRF URL validation, auth rate-limiting, 2FA temp token lifecycle, DoH canary, SafeSearch, CNAME cloaking, and bounded DNS cache eviction.
+
+### Security
+
+- **🔒 Authentication & Brute-Force Hardening (`backend/auth.py`, `backend/main.py`)**:
+  - Added sliding-window rate limiting (`429 Too Many Requests`) on `/api/auth/login`, `/api/auth/verify-2fa`, and `/api/auth/complete-setup`.
+  - Made `2fa_temp` JWTs single-use and attempt-bounded via `jti` tracking, and enforced a minimum 8-character password policy on setup and password changes.
+  - Replaced `Math.random()` with `crypto.getRandomValues()` for client-side 2FA secret generation.
+- **🔒 SSRF, TarSlip, & CORS Hardening**:
+  - Added `validate_adlist_url()` to block `file://`, `localhost`, `.local`, loopback, and private/link-local IPs on adlist creation, group creation, backup import, and list streaming.
+  - Added path-traversal and symlink/device-node checks (`TarSlip` protection) to `perform_system_update()`.
+  - Restricted CORS `allow_origin_regex` to localhost and private LAN origins (`allow_credentials=False`) and added HTTP security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Content-Security-Policy`, and `Cache-Control: no-store` for `/api/*`).
+  - Persisted `.jwt_secret` with `0o600` file permissions.
+- **🔒 Subresource Integrity (SRI) & Modern Web Standards**:
+  - Pinned third-party CDN scripts/styles (Alpine.js, Chart.js, QRious, MDI Icons) with `integrity="sha384-..."`, `crossorigin="anonymous"`, and `referrerpolicy="no-referrer"`.
+  - Synchronized `<meta name="color-scheme">` with the theme toggle, modernized scrollbars with standard `scrollbar-color`/`scrollbar-width`, and upgraded the Setup Guide IP copy button with Invoker Commands (`command="--copy"`) and accessible live status feedback.
+
+### Fixed
+
+- **🐛 Smart Sinkhole vs. Blockpage Routing**: Adlist blocks now return an instant `0.0.0.0` / `::` sinkhole (and `NODATA` for `HTTPS`/`SVCB` queries per RFC 9460) instead of redirecting every ad request to the Pi's web server, while Custom Blacklist and Downtime Schedule blocks continue to serve the themed blockpage.
+- **🐛 Bounded DNS Cache & Log Queue**: Capped `DNS_CACHE` at 10,000 entries and `log_queue` at 5,000 entries with TCP DNS read timeouts to prevent memory exhaustion on Raspberry Pi Zero 2 W.
+- **🐛 Missing `sqlite3` Import & Logout State Crash**: Added missing `import sqlite3` in `backend/main.py`, fixed `logout()` setting `stats = null` (which could throw on dashboard bindings), and fixed `confirmModal` closing before executing `onConfirm`.
+- **🐛 Service Worker Caching**: Updated `/sw.js` (`zerosink-v2`) to use network-first for the app shell and bypass `/api/*` requests.
+
 ## [1.3.6] - 2026-07-06
 
 ### Added

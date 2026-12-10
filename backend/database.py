@@ -60,6 +60,9 @@ def init_db():
         name TEXT NOT NULL,
         url TEXT NOT NULL,
         enabled INTEGER NOT NULL DEFAULT 1,
+        domain_count INTEGER NOT NULL DEFAULT 0,
+        last_updated TEXT,
+        last_error TEXT,
         FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE
     );
     """)
@@ -88,6 +91,17 @@ def init_db():
     );
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_compiled_blocks_domain ON compiled_blocks(domain);")
+
+    # 5b. Compiled Exceptions Table (AdGuard @@||domain^ exception rules)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS compiled_exceptions (
+        group_id INTEGER NOT NULL,
+        domain TEXT NOT NULL,
+        FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE,
+        PRIMARY KEY (group_id, domain)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_compiled_exceptions_domain ON compiled_exceptions(domain);")
 
     # 6. Query Logs Table
     cursor.execute("""
@@ -187,7 +201,35 @@ def init_db():
     columns = [row["name"] for row in cursor.fetchall()]
     if "is_regex" not in columns:
         cursor.execute("ALTER TABLE custom_rules ADD COLUMN is_regex INTEGER NOT NULL DEFAULT 0;")
-        
+
+    # Run Migrations for existing adlists table
+    cursor.execute("PRAGMA table_info(adlists);")
+    adlist_columns = [row["name"] for row in cursor.fetchall()]
+    if "domain_count" not in adlist_columns:
+        cursor.execute("ALTER TABLE adlists ADD COLUMN domain_count INTEGER NOT NULL DEFAULT 0;")
+    if "last_updated" not in adlist_columns:
+        cursor.execute("ALTER TABLE adlists ADD COLUMN last_updated TEXT;")
+    if "last_error" not in adlist_columns:
+        cursor.execute("ALTER TABLE adlists ADD COLUMN last_error TEXT;")
+
+    # Auto-heal deprecated/404/410 public blocklist URLs on existing installations
+    deprecated_url_migrations = [
+        (
+            "https://urlhaus.abuse.ch/downloads/hostfile/",
+            "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts.txt",
+        ),
+        (
+            "https://raw.githubusercontent.com/0xDarkMatter/aegis-blocklist/master/hosts",
+            "https://nsfw-small.oisd.nl",
+        ),
+        (
+            "https://v.firebog.net/hosts/AdguardTelemetry.txt",
+            "https://raw.githubusercontent.com/Perflyst/PiHoleBlocklist/master/SmartTV.txt",
+        ),
+    ]
+    for old_url, new_url in deprecated_url_migrations:
+        cursor.execute("UPDATE adlists SET url = ?, last_error = NULL WHERE url = ?", (new_url, old_url))
+
     # Commit table creation and migrations
     conn.commit()
     
@@ -225,12 +267,23 @@ def init_db():
         conn.commit()
         logger.info(f"Seeded initial_setup_completed = '{initial_value}'")
         
-    # Seeding: Default Adlists (StevenBlack and AdGuard DNS filter)
+    # Seeding: Default DNS Shield settings
+    default_shield_settings = [
+        ("cname_cloaking_enabled", "1"),
+        ("block_doh_canary", "1"),
+        ("safesearch_enabled", "0"),
+    ]
+    for skey, sval in default_shield_settings:
+        cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (skey, sval))
+    conn.commit()
+
+    # Seeding: Default Adlists (StevenBlack, AdGuard DNS Filter, and HaGeZi Multi Light)
     cursor.execute("SELECT id FROM adlists LIMIT 1")
     if not cursor.fetchone():
         default_lists = [
             ("StevenBlack Base Unified", "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"),
-            ("AdGuard DNS Filter", "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt")
+            ("AdGuard DNS Filter", "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt"),
+            ("HaGeZi Multi Light", "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/light.txt"),
         ]
         for name, url in default_lists:
             cursor.execute("INSERT INTO adlists (group_id, name, url, enabled) VALUES (1, ?, ?, 1)", (name, url))
