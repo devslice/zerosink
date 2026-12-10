@@ -1604,15 +1604,18 @@
  <p class="text-gray-700 dark:text-neutral-300 text-sm mt-1">Manage system configurations and administration</p>
  </div>
 
- <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+ <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
  
  <!-- System Information -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-6">
- <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
- <i class="mdi mdi-database mr-2 text-lime-700 dark:text-lime-400"></i>System Statistics
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-database text-lime-700 dark:text-lime-400"></i>
+ <span>System Statistics</span>
  </h3>
+ </div>
  
- <div class="grid grid-cols-2 gap-6 text-sm">
+ <div class="grid grid-cols-2 gap-5 text-sm flex-1">
  <div>
  <span class="text-gray-600 dark:text-neutral-400 block text-xs font-bold uppercase tracking-wider">ZeroSink Uptime</span>
  <span class="font-bold dark:text-white" x-text="formatUptime(stats.system.uptime_seconds)">0s</span>
@@ -1639,18 +1642,22 @@
  </div>
  </div>
  
- <div class="p-3 bg-lime-500/10 dark:bg-brand-lime/10 border border-lime-500/20 dark:border-brand-lime/20 text-lime-500 dark:text-brand-lime rounded-xl text-xs">
+ <div class="mt-auto p-3 bg-lime-500/10 dark:bg-brand-lime/10 border border-lime-500/20 dark:border-brand-lime/20 text-lime-700 dark:text-brand-lime rounded-xl text-xs">
  <i class="mdi mdi-cpu mr-1.5"></i>Optimized for single-core Raspberry Pi Zero 2 W with 512MB RAM.
  </div>
  </div>
 
  <!-- System Update Card -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-6 animate-fade">
- <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
- <i class="mdi mdi-cloud-download mr-2 text-lime-700 dark:text-lime-400"></i>Software Update
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-cloud-download text-lime-700 dark:text-lime-400"></i>
+ <span>Software Update</span>
  </h3>
+ </div>
  
- <div class="space-y-4 text-sm text-gray-700 dark:text-neutral-300">
+ <div class="flex-1 flex flex-col justify-between space-y-4 text-sm text-gray-700 dark:text-neutral-300">
+ <div class="space-y-4">
  <div class="flex justify-between items-center text-sm">
  <div>
  <span class="text-gray-600 dark:text-neutral-400 block text-xs font-bold uppercase tracking-wider">Installed Version</span>
@@ -1688,24 +1695,25 @@
  </div>
 
  <!-- Release Notes (Changelog) -->
- <div x-show="updateAvailable && latestChangelog" class="mt-4 border-t border-slate-100 dark:border-neutral-800 pt-3" x-cloak>
+ <div x-show="updateAvailable && latestChangelog" class="border-t border-slate-100 dark:border-neutral-800 pt-3" x-cloak>
  <span class="text-gray-600 dark:text-neutral-400 block text-xs font-bold uppercase tracking-wider mb-2">Release Notes (v<span x-text="latestVersion"></span>)</span>
  <div class="bg-gray-50 dark:bg-neutral-950 p-3 rounded-xl border border-gray-200 dark:border-neutral-800 max-h-48 overflow-y-auto text-2xs text-gray-700 dark:text-neutral-300 font-mono whitespace-pre-wrap leading-relaxed select-text" x-text="latestChangelog"></div>
  </div>
-  <!-- Check for Updates Button -->
-  <div x-show="!updateAvailable && !updating" class="pt-2" x-cloak>
-  <button 
-  @click="manualCheckForUpdates()" 
-  class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-slate-800 dark:text-white font-semibold rounded-xl flex items-center justify-center gap-2 transition text-xs border border-slate-200 dark:border-neutral-700"
-  >
-  <i class="mdi mdi-refresh"></i> Check for Updates
-  </button>
-  </div>
+ </div>
 
-  
+ <div class="mt-auto pt-1">
+ <!-- Check for Updates Button -->
+ <div x-show="!updateAvailable && !updating" x-cloak>
+ <button 
+ @click="manualCheckForUpdates()" 
+ class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-slate-800 dark:text-white font-bold rounded-xl flex items-center justify-center gap-2 transition text-sm border border-slate-200 dark:border-neutral-700"
+ >
+ <i class="mdi mdi-refresh"></i> Check for Updates
+ </button>
+ </div>
 
  <!-- Action Controls -->
- <div x-show="updateAvailable && !updating" class="pt-2" x-cloak>
+ <div x-show="updateAvailable && !updating" x-cloak>
  <!-- Docker Deployment: Manual instructions -->
  <template x-if="stats.system && stats.system.is_docker">
  <div class="space-y-3">
@@ -1719,7 +1727,7 @@
  <template x-if="stats.system && !stats.system.is_docker">
  <button 
  @click="installUpdate()" 
- class="w-full py-3 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold font-bold rounded-xl flex items-center justify-center gap-2 transition shadow-sm"
+ class="w-full py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 font-bold text-sm rounded-xl flex items-center justify-center gap-2 transition shadow-sm"
  >
  <i class="mdi mdi-arrow-up"></i> Install Update Automatically
  </button>
@@ -1727,55 +1735,22 @@
  </div>
  </div>
  </div>
+ </div>
 
- <!-- Configuration Backup & Import -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-6">
- <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
- <i class="mdi mdi-content-save mr-2 text-lime-700 dark:text-lime-400"></i>Backup &amp; Restore
+ <!-- Upstream DNS Servers (Full-Width 3x2 Provider Grid) -->
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5 lg:col-span-2">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-shield-lock text-lime-700 dark:text-lime-400"></i>
+ <span>Upstream DNS Provider</span>
  </h3>
- 
- <div class="space-y-4 text-sm text-gray-700 dark:text-neutral-300">
- <p>Download your full configuration — groups, clients, adlists, allowlists, and blocklists — as a JSON file. You can restore it later to replace everything in one go.</p>
- 
- <div class="flex flex-col sm:flex-row gap-4 pt-2">
- <!-- Backup Download Button -->
- <button 
- @click="backupConfig()" 
- class="flex-1 py-3 px-4 bg-neutral-900 hover:bg-neutral-800 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 border border-neutral-700 transition"
- >
- <i class="mdi mdi-download"></i> Download Backup
- </button>
- 
- <!-- Restore Import Button -->
- <div class="flex-1 relative">
- <input 
- type="file" 
- id="importFileInput" 
- @change="importConfig($event)"
- class="hidden" 
- accept=".json"
- >
- <button 
- @click="document.getElementById('importFileInput').click()" 
- class="w-full py-3 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold font-bold rounded-xl flex items-center justify-center gap-2 transition"
- :disabled="importing"
- >
- <span x-show="importing" class="animate-spin"><i class="mdi mdi-loading"></i></span>
- <i x-show="!importing" class="mdi mdi-cloud-upload"></i> 
- <span x-text="importing ? 'Importing...' : 'Restore Backup'"></span>
- </button>
- </div>
- </div>
- </div>
+ <span class="text-2xs text-gray-500 dark:text-neutral-400 hidden sm:inline-flex items-center gap-2">
+ <span class="inline-flex items-center gap-1"><i class="mdi mdi-lock text-xs text-[#32cd32]"></i> Encrypted (DoH)</span>
+ <span class="inline-flex items-center gap-1"><i class="mdi mdi-lock-open-variant text-xs text-red-400"></i> Unencrypted</span>
+ </span>
  </div>
 
- <!-- Upstream DNS Servers -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4">
- <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
- <i class="mdi mdi-shield-lock mr-2 text-lime-700 dark:text-lime-400"></i>Upstream DNS Provider
- </h3>
-
- <p class="text-xs text-gray-500 dark:text-neutral-400">ZeroSink forwards allowed queries to your chosen upstream resolver over <strong>DNS-over-HTTPS (DoH)</strong> — encrypted on port 443, invisible to your ISP. Custom IP mode uses plain UDP/TCP (unencrypted). <span class="inline-flex items-center gap-1 ml-1"><i class="mdi mdi-lock text-xs text-[#32cd32]"></i> Encrypted <i class="mdi mdi-lock-open-variant text-xs text-red-400 ml-1.5"></i> Unencrypted</span></p>
+ <p class="text-xs text-gray-500 dark:text-neutral-400">ZeroSink forwards allowed queries to your chosen upstream resolver over <strong>DNS-over-HTTPS (DoH)</strong> — encrypted on port 443, invisible to your ISP. Custom IP mode uses plain UDP/TCP (unencrypted).</p>
 
  <form @submit.prevent="updateSettings()" class="space-y-4">
 
@@ -1790,22 +1765,22 @@
  : 'border-gray-200 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-900 hover:border-lime-400 dark:hover:border-[#32cd32]/50'"
  class="relative flex flex-col items-start gap-1.5 p-4 rounded-xl border text-left transition-all duration-150 cursor-pointer w-full"
  >
-  <!-- Encrypted badge -->
-  <span
-  :class="provider.encrypted ? 'bg-[#32cd32]/10 text-[#32cd32]' : 'bg-red-100 dark:bg-red-900/30 text-red-500 dark:text-red-400'"
-  class="absolute top-2.5 right-2.5 px-1.5 py-0.5 rounded-full flex items-center"
-  >
-  <i :class="provider.encrypted ? 'mdi mdi-lock' : 'mdi mdi-lock-open-variant'" class="text-sm"></i>
-  </span>
+ <!-- Encrypted badge -->
+ <span
+ :class="provider.encrypted ? 'bg-[#32cd32]/10 text-[#32cd32]' : 'bg-red-100 dark:bg-red-900/30 text-red-500 dark:text-red-400'"
+ class="absolute top-2.5 right-2.5 px-1.5 py-0.5 rounded-full flex items-center"
+ >
+ <i :class="provider.encrypted ? 'mdi mdi-lock' : 'mdi mdi-lock-open-variant'" class="text-sm"></i>
+ </span>
  <!-- Icon + Name -->
- <div class="flex items-center gap-2">
+ <div class="flex items-center gap-2 pr-8">
  <i :class="'mdi ' + provider.icon" class="text-xl" :style="upstreamDnsProvider === provider.key ? 'color: #32cd32' : 'color: #9ca3af'"></i>
  <span class="font-bold text-sm dark:text-white" x-text="provider.label"></span>
  </div>
-  <!-- DoH URL -->
-  <span x-show="provider.doh_url" class="text-[10px] leading-tight font-mono text-gray-400 dark:text-neutral-500 truncate w-full max-w-full overflow-hidden" x-text="(provider.doh_url || '').replace('https://', '')" :title="provider.doh_url || ''"></span>
+ <!-- DoH URL -->
+ <span x-show="provider.doh_url" class="text-[10px] leading-tight font-mono text-gray-400 dark:text-neutral-500 truncate w-full max-w-full overflow-hidden" x-text="(provider.doh_url || '').replace('https://', '')" :title="provider.doh_url || ''"></span>
  <!-- Description -->
- <span class="text-2xs text-gray-500 dark:text-neutral-400 leading-relaxed" x-text="provider.description"></span>
+ <span class="text-2xs text-gray-500 dark:text-neutral-400 leading-relaxed pr-5" x-text="provider.description"></span>
  <!-- Selected check -->
  <div x-show="upstreamDnsProvider === provider.key" class="absolute bottom-2.5 right-2.5">
  <i class="mdi mdi-check-circle text-lime-500 dark:text-[#32cd32] text-base"></i>
@@ -1832,17 +1807,179 @@
  <div x-show="upstreamDnsMessage" class="p-3 rounded-lg bg-lime-500/10 border border-lime-500/20 dark:bg-brand-lime/10 dark:border-brand-lime/20 text-lime-700 dark:text-lime-400 text-xs font-semibold" x-text="upstreamDnsMessage"></div>
  <div x-show="upstreamDnsError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold" x-text="upstreamDnsError"></div>
 
- <button type="submit" class="py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold font-bold rounded-xl transition">Save DNS Provider</button>
+ <div class="flex justify-end">
+ <button type="submit" class="py-2.5 px-5 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 font-bold text-sm rounded-xl transition">Save DNS Provider</button>
+ </div>
  </form>
  </div>
 
- <!-- User Account & Profile -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4">
- <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
- <i class="mdi mdi-account-circle mr-2 text-lime-700 dark:text-lime-400"></i>User Account &amp; Profile
+ <!-- DNS Shield & Ad-Blocking Hardening -->
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-shield-star text-lime-700 dark:text-lime-400"></i>
+ <span>DNS Shield &amp; Hardening</span>
  </h3>
+ <button type="button" @click="flushDnsCache()" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-slate-700 dark:text-neutral-200 rounded-lg text-2xs font-bold transition flex items-center gap-1 shrink-0">
+ <i class="mdi mdi-broom"></i> Flush Cache
+ </button>
+ </div>
 
- <form @submit.prevent="updateProfile()" class="space-y-4">
+ <p class="text-xs text-gray-500 dark:text-neutral-400">Protocol-level defenses against first-party tracker cloaking and silent browser DNS bypasses.</p>
+
+ <form @submit.prevent="saveDnsShieldSettings()" class="flex-1 flex flex-col justify-between space-y-4">
+ <div class="space-y-3">
+ <!-- CNAME Cloaking -->
+ <label class="flex items-start justify-between gap-4 p-3 bg-gray-50 dark:bg-neutral-950 rounded-xl border border-gray-200 dark:border-neutral-800 cursor-pointer">
+ <div>
+ <span class="text-xs font-bold text-gray-900 dark:text-white block">Unmask CNAME-Cloaked Trackers</span>
+ <span class="text-2xs text-gray-500 dark:text-neutral-400 block mt-0.5">Inspects upstream CNAME chains and blocks first-party subdomains that alias to known ad/tracking servers.</span>
+ </div>
+ <input type="checkbox" x-model="dnsShield.cname_cloaking_enabled" class="mt-1 w-4 h-4 accent-[#32cd32] shrink-0">
+ </label>
+
+ <!-- DoH Canary Blocking -->
+ <label class="flex items-start justify-between gap-4 p-3 bg-gray-50 dark:bg-neutral-950 rounded-xl border border-gray-200 dark:border-neutral-800 cursor-pointer">
+ <div>
+ <span class="text-xs font-bold text-gray-900 dark:text-white block">Block Browser DoH Auto-Bypass (Canary Domains)</span>
+ <span class="text-2xs text-gray-500 dark:text-neutral-400 block mt-0.5">Signals Firefox (<code class="font-mono">use-application-dns.net</code>) and DDR clients (<code class="font-mono">_dns.resolver.arpa</code>) to respect ZeroSink filtering.</span>
+ </div>
+ <input type="checkbox" x-model="dnsShield.block_doh_canary" class="mt-1 w-4 h-4 accent-[#32cd32] shrink-0">
+ </label>
+
+ <!-- SafeSearch Enforcement -->
+ <label class="flex items-start justify-between gap-4 p-3 bg-gray-50 dark:bg-neutral-950 rounded-xl border border-gray-200 dark:border-neutral-800 cursor-pointer">
+ <div>
+ <span class="text-xs font-bold text-gray-900 dark:text-white block">Enforce Network-Wide SafeSearch &amp; Restricted YouTube</span>
+ <span class="text-2xs text-gray-500 dark:text-neutral-400 block mt-0.5">Routes Google, Bing, DuckDuckGo, and YouTube to their official family-safe Virtual IPs for all devices.</span>
+ </div>
+ <input type="checkbox" x-model="dnsShield.safesearch_enabled" class="mt-1 w-4 h-4 accent-[#32cd32] shrink-0">
+ </label>
+ </div>
+
+ <button type="submit" class="w-full py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 font-bold text-sm rounded-xl transition">Save DNS Shield</button>
+ </form>
+ </div>
+
+ <!-- Privacy & Log Settings -->
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-shield-check text-lime-700 dark:text-lime-400"></i>
+ <span>Privacy &amp; Logs</span>
+ </h3>
+ </div>
+ 
+ <form @submit.prevent="updatePrivacySettings()" class="flex-1 flex flex-col justify-between space-y-4">
+ <div class="space-y-4">
+ <div>
+ <label class="block text-xs font-semibold text-gray-700 dark:text-neutral-300 mb-1">Logging Privacy Level</label>
+ <select x-model="privacyMode" class="w-full px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-sm dark:text-white">
+ <option value="0">Full Logging (Logs client IP, name, and domain)</option>
+ <option value="1">Stealth Logging (Masks query domain names in database)</option>
+ <option value="2">Anonymized Logging (Masks client IP and client names)</option>
+ <option value="3">No Logging (Completely disables query log inserts to save disk/RAM)</option>
+ </select>
+ </div>
+ <div>
+ <label class="block text-xs font-semibold text-gray-700 dark:text-neutral-300 mb-1">Log Retention (Days)</label>
+ <input type="number" x-model="logRetentionDays" min="1" max="365" class="w-full px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-sm dark:text-white" required>
+ <p class="text-2xs text-gray-500 dark:text-neutral-400 mt-1">Logs older than this will be automatically pruned to protect SD card storage.</p>
+ </div>
+ </div>
+ <button type="submit" class="w-full py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 font-bold text-sm rounded-xl transition">Save Privacy Settings</button>
+ </form>
+ </div>
+
+ <!-- Configuration Backup & Import -->
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-content-save text-lime-700 dark:text-lime-400"></i>
+ <span>Backup &amp; Restore</span>
+ </h3>
+ </div>
+ 
+ <div class="flex-1 flex flex-col justify-between space-y-4 text-sm text-gray-700 dark:text-neutral-300">
+ <p class="text-xs text-gray-600 dark:text-neutral-400 leading-relaxed">Download your full configuration — groups, clients, adlists, allowlists, and blocklists — as a JSON file. You can restore it later to replace everything in one go.</p>
+ 
+ <div class="flex flex-col sm:flex-row gap-3 mt-auto">
+ <!-- Backup Download Button -->
+ <button 
+ @click="backupConfig()" 
+ class="flex-1 py-2.5 px-4 bg-neutral-900 hover:bg-neutral-800 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 border border-neutral-700 transition"
+ >
+ <i class="mdi mdi-download"></i> Download Backup
+ </button>
+ 
+ <!-- Restore Import Button -->
+ <div class="flex-1 relative">
+ <input 
+ type="file" 
+ id="importFileInput" 
+ @change="importConfig($event)" 
+ class="hidden" 
+ accept=".json"
+ >
+ <button 
+ @click="document.getElementById('importFileInput').click()" 
+ class="w-full py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 font-bold text-sm rounded-xl flex items-center justify-center gap-2 transition"
+ :disabled="importing"
+ >
+ <span x-show="importing" class="animate-spin"><i class="mdi mdi-loading"></i></span>
+ <i x-show="!importing" class="mdi mdi-cloud-upload"></i> 
+ <span x-text="importing ? 'Importing...' : 'Restore Backup'"></span>
+ </button>
+ </div>
+ </div>
+ </div>
+ </div>
+
+ <!-- Local DNS Records -->
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-map-marker text-lime-700 dark:text-lime-400"></i>
+ <span>Local DNS Records</span>
+ </h3>
+ <span class="text-2xs font-bold text-gray-500 dark:text-neutral-400" x-text="localDnsRecords.length + ' record(s)'"></span>
+ </div>
+ 
+ <form @submit.prevent="addLocalDns()" class="flex flex-col sm:flex-row gap-2">
+ <input type="text" x-model="newLocalDnsDomain" class="flex-1 px-3 py-2 text-xs bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-lg focus:outline-none placeholder-gray-500 text-slate-900 dark:text-white" placeholder="Domain (e.g. nas.home)" required>
+ <input type="text" x-model="newLocalDnsIp" class="flex-1 px-3 py-2 text-xs bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-lg focus:outline-none placeholder-gray-500 text-slate-900 dark:text-white" placeholder="IP Address (e.g. 192.168.1.10)" required>
+ <select x-model="newLocalDnsType" class="px-2 py-2 text-xs bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-lg focus:outline-none text-slate-900 dark:text-white">
+ <option value="A">A</option>
+ <option value="AAAA">AAAA</option>
+ </select>
+ <button type="submit" class="py-2 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 text-xs font-bold rounded-lg transition shrink-0">Add</button>
+ </form>
+ 
+ <div class="space-y-2 max-h-48 overflow-y-auto flex-1">
+ <template x-for="r in localDnsRecords" :key="r.id">
+ <div class="flex items-center justify-between text-xs p-2.5 bg-gray-50 dark:bg-darkinput rounded-xl border border-gray-100 dark:border-neutral-800">
+ <div>
+ <span class="font-semibold dark:text-neutral-200 block" x-text="r.domain"></span>
+ <span class="text-2xs text-gray-500 dark:text-neutral-400 font-mono" x-text="r.ip_address + ' (' + r.record_type + ')'"></span>
+ </div>
+ <button @click="deleteLocalDns(r.id)" class="text-gray-600 hover:text-red-500 transition"><i class="mdi mdi-close"></i></button>
+ </div>
+ </template>
+ <div x-show="localDnsRecords.length === 0" class="text-center py-6 text-gray-600 dark:text-neutral-400 text-2xs">No local DNS mappings defined.</div>
+ </div>
+ </div>
+
+ <!-- User Account & Profile -->
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-account-circle text-lime-700 dark:text-lime-400"></i>
+ <span>User Account &amp; Profile</span>
+ </h3>
+ </div>
+
+ <form @submit.prevent="updateProfile()" class="flex-1 flex flex-col justify-between space-y-4">
+ <div class="space-y-4">
  <div>
  <label class="block text-xs font-semibold text-gray-700 dark:text-neutral-300 mb-1">Username</label>
  <input type="text" x-model="profileUsername" minlength="3" maxlength="32" pattern="[a-zA-Z0-9_.\-]{3,32}" class="w-full px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-sm dark:text-white" required>
@@ -1858,16 +1995,18 @@
 
  <div x-show="profileMessage" class="p-3 rounded-lg bg-lime-500/10 border border-lime-500/20 dark:bg-brand-lime/10 dark:border-brand-lime/20 text-lime-700 dark:text-lime-400 text-xs font-semibold" x-text="profileMessage"></div>
  <div x-show="profileError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold" x-text="profileError"></div>
+ </div>
 
- <button type="submit" class="py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold font-bold rounded-xl transition">Save Profile</button>
+ <button type="submit" class="w-full py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 font-bold text-sm rounded-xl transition">Save Profile</button>
  </form>
  </div>
 
  <!-- Administrator Accounts -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4">
- <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-2">
- <h3 class="text-lg font-bold dark:text-white">
- <i class="mdi mdi-account-multiple mr-2 text-lime-700 dark:text-lime-400"></i>Administrator Accounts
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-account-multiple text-lime-700 dark:text-lime-400"></i>
+ <span>Administrator Accounts</span>
  </h3>
  <span class="text-2xs font-bold text-gray-500 dark:text-neutral-400" x-text="usersList.length + ' user(s)'"></span>
  </div>
@@ -1884,7 +2023,7 @@
  <div x-show="userManageError" class="p-2.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold" x-text="userManageError"></div>
  </form>
 
- <div class="space-y-2 max-h-56 overflow-y-auto pt-1">
+ <div class="space-y-2 max-h-56 overflow-y-auto flex-1">
  <template x-for="u in usersList" :key="u.id">
  <div class="flex items-center justify-between p-3 bg-gray-50 dark:bg-darkinput rounded-xl border border-gray-100 dark:border-neutral-800 text-xs">
  <div class="min-w-0">
@@ -1902,12 +2041,16 @@
  </div>
 
  <!-- Change Password -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4">
- <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
- <i class="mdi mdi-key mr-2 text-lime-700 dark:text-lime-400"></i>Change Password
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-key text-lime-700 dark:text-lime-400"></i>
+ <span>Change Password</span>
  </h3>
+ </div>
  
- <form @submit.prevent="changePassword()" class="space-y-4">
+ <form @submit.prevent="changePassword()" class="flex-1 flex flex-col justify-between space-y-4">
+ <div class="space-y-4">
  <div>
  <label class="block text-xs font-semibold text-gray-700 dark:text-neutral-300 mb-1">Current Password</label>
  <div class="relative">
@@ -1938,24 +2081,31 @@
  
  <div x-show="passwordMessage" class="p-3 rounded-lg bg-lime-500/10 border border-lime-500/20 dark:bg-brand-lime/10 dark:border-brand-lime/20 text-lime-700 dark:text-lime-400 text-xs font-semibold" x-text="passwordMessage"></div>
  <div x-show="passwordError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold" x-text="passwordError"></div>
+ </div>
  
- <button type="submit" class="py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold font-bold rounded-xl transition">Update Password</button>
+ <button type="submit" class="w-full py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 font-bold text-sm rounded-xl transition">Update Password</button>
  </form>
  </div>
 
  <!-- Two-Factor Authentication (2FA) -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4">
- <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
- <i class="mdi mdi-shield mr-2 text-lime-700 dark:text-lime-400"></i>Two-Factor Authentication (2FA)
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-shield text-lime-700 dark:text-lime-400"></i>
+ <span>Two-Factor Authentication (2FA)</span>
  </h3>
+ <span x-show="totpEnabled" class="px-2 py-0.5 rounded-full bg-lime-500/15 text-lime-700 dark:bg-[#32cd32]/15 dark:text-[#32cd32] text-4xs font-bold uppercase" x-cloak>Active</span>
+ </div>
  
  <!-- State 1: 2FA is Enabled -->
- <div x-show="totpEnabled" class="space-y-4" x-cloak>
+ <div x-show="totpEnabled" class="flex-1 flex flex-col justify-between space-y-4" x-cloak>
+ <div class="space-y-4">
  <div class="p-3 bg-lime-500/10 border border-lime-500/20 text-lime-700 dark:text-lime-400 rounded-xl text-xs font-semibold flex items-center gap-2">
  <i class="mdi mdi-check-circle text-base"></i>
  <span>Two-factor authentication is currently ACTIVE.</span>
  </div>
  <p class="text-xs text-gray-600 dark:text-neutral-400">To disable 2FA, please enter your password below to verify your identity.</p>
+ </div>
  
  <form @submit.prevent="disable2fa()" class="space-y-4">
  <div>
@@ -1968,15 +2118,15 @@
  </div>
  </div>
  <div x-show="totpError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold" x-text="totpError"></div>
- <button type="submit" class="py-2.5 px-4 bg-red-500 hover:bg-red-600 text-white font-bold rounded-xl transition">Disable 2FA</button>
+ <button type="submit" class="w-full py-2.5 px-4 bg-red-500 hover:bg-red-600 text-white font-bold text-sm rounded-xl transition">Disable 2FA</button>
  </form>
  </div>
 
  <!-- State 2: 2FA is Disabled -->
- <div x-show="!totpEnabled" class="space-y-4">
- <div x-show="!showTotpSetup" class="space-y-4">
- <p class="text-xs text-gray-600 dark:text-neutral-400">Add an extra layer of security to your admin account by requiring a 6-digit verification code from your mobile authenticator app (e.g. Google Authenticator, Microsoft Authenticator, Authy) at login.</p>
- <button @click="start2faSetup()" class="w-full py-3 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold font-bold rounded-xl flex items-center justify-center gap-2 transition">
+ <div x-show="!totpEnabled" class="flex-1 flex flex-col">
+ <div x-show="!showTotpSetup" class="flex-1 flex flex-col justify-between space-y-4">
+ <p class="text-xs text-gray-600 dark:text-neutral-400 leading-relaxed">Add an extra layer of security to your admin account by requiring a 6-digit verification code from your mobile authenticator app (e.g. Google Authenticator, Microsoft Authenticator, Authy) at login.</p>
+ <button @click="start2faSetup()" class="w-full py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 font-bold text-sm rounded-xl flex items-center justify-center gap-2 transition mt-auto">
  <i class="mdi mdi-qrcode"></i> Setup 2FA
  </button>
  </div>
@@ -1997,125 +2147,24 @@
  <form @submit.prevent="confirm2faEnable()" class="space-y-3 pt-2">
  <div>
  <label class="block text-xs font-semibold text-gray-700 dark:text-neutral-300 mb-1">Confirm 6-Digit Code</label>
-  <input type="text" id="totp-confirm" name="totp-confirm" x-model="totpConfirmCode" placeholder="000000" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" class="w-full px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-sm dark:text-white text-center tracking-widest font-bold" required>
+ <input type="text" id="totp-confirm" name="totp-confirm" x-model="totpConfirmCode" placeholder="000000" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" class="w-full px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-sm dark:text-white text-center tracking-widest font-bold" required>
  </div>
  <div x-show="totpError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold" x-text="totpError"></div>
  <div class="flex gap-2">
  <button type="button" @click="showTotpSetup = false; totpError = '';" class="w-1/3 py-2.5 bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-gray-700 dark:text-white text-xs font-bold rounded-xl transition">Cancel</button>
- <button type="submit" class="flex-1 py-2.5 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold text-xs font-bold rounded-xl transition">Verify & Enable</button>
+ <button type="submit" class="flex-1 py-2.5 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 text-xs font-bold rounded-xl transition">Verify &amp; Enable</button>
  </div>
  </form>
  </div>
- </div>
- </div>
-
- <!-- DNS Shield & Ad-Blocking Hardening -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4 animate-fade">
- <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-2">
- <h3 class="text-lg font-bold dark:text-white">
- <i class="mdi mdi-shield-star mr-2 text-lime-700 dark:text-lime-400"></i>DNS Shield &amp; Ad-Blocking Hardening
- </h3>
- <button type="button" @click="flushDnsCache()" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-slate-700 dark:text-neutral-200 rounded-lg text-2xs font-bold transition flex items-center gap-1">
- <i class="mdi mdi-broom"></i> Flush Cache
- </button>
- </div>
-
- <p class="text-xs text-gray-500 dark:text-neutral-400">Advanced protocol-level defenses against first-party tracker cloaking and silent browser DNS bypasses.</p>
-
- <form @submit.prevent="saveDnsShieldSettings()" class="space-y-3">
- <!-- CNAME Cloaking -->
- <label class="flex items-start justify-between gap-4 p-3 bg-gray-50 dark:bg-neutral-950 rounded-xl border border-gray-200 dark:border-neutral-800 cursor-pointer">
- <div>
- <span class="text-xs font-bold text-gray-900 dark:text-white block">Unmask CNAME-Cloaked Trackers</span>
- <span class="text-2xs text-gray-500 dark:text-neutral-400 block mt-0.5">Inspects upstream CNAME chains and blocks first-party subdomains that alias to known ad/tracking servers.</span>
- </div>
- <input type="checkbox" x-model="dnsShield.cname_cloaking_enabled" class="mt-1 w-4 h-4 accent-[#32cd32] shrink-0">
- </label>
-
- <!-- DoH Canary Blocking -->
- <label class="flex items-start justify-between gap-4 p-3 bg-gray-50 dark:bg-neutral-950 rounded-xl border border-gray-200 dark:border-neutral-800 cursor-pointer">
- <div>
- <span class="text-xs font-bold text-gray-900 dark:text-white block">Block Browser DoH Auto-Bypass (Canary Domains)</span>
- <span class="text-2xs text-gray-500 dark:text-neutral-400 block mt-0.5">Signals Firefox (<code class="font-mono">use-application-dns.net</code>) and DDR clients (<code class="font-mono">_dns.resolver.arpa</code>) to respect ZeroSink filtering.</span>
- </div>
- <input type="checkbox" x-model="dnsShield.block_doh_canary" class="mt-1 w-4 h-4 accent-[#32cd32] shrink-0">
- </label>
-
- <!-- SafeSearch Enforcement -->
- <label class="flex items-start justify-between gap-4 p-3 bg-gray-50 dark:bg-neutral-950 rounded-xl border border-gray-200 dark:border-neutral-800 cursor-pointer">
- <div>
- <span class="text-xs font-bold text-gray-900 dark:text-white block">Enforce Network-Wide SafeSearch &amp; Restricted YouTube</span>
- <span class="text-2xs text-gray-500 dark:text-neutral-400 block mt-0.5">Routes Google, Bing, DuckDuckGo, and YouTube to their official family-safe Virtual IPs for all devices.</span>
- </div>
- <input type="checkbox" x-model="dnsShield.safesearch_enabled" class="mt-1 w-4 h-4 accent-[#32cd32] shrink-0">
- </label>
-
- <button type="submit" class="py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold font-bold rounded-xl transition">Save DNS Shield</button>
- </form>
- </div>
-
- <!-- Privacy & Log Settings -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4 animate-fade">
- <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
- <i class="mdi mdi-shield-check mr-2 text-lime-700 dark:text-lime-400"></i>Privacy &amp; Logs
- </h3>
- 
- <form @submit.prevent="updatePrivacySettings()" class="space-y-4">
- <div>
- <label class="block text-xs font-semibold text-gray-700 dark:text-neutral-300 mb-1">Logging Privacy Level</label>
- <select x-model="privacyMode" class="w-full px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-sm dark:text-white">
- <option value="0">Full Logging (Logs client IP, name, and domain)</option>
- <option value="1">Stealth Logging (Masks query domain names in database)</option>
- <option value="2">Anonymized Logging (Masks client IP and client names)</option>
- <option value="3">No Logging (Completely disables query log inserts to save disk/RAM)</option>
- </select>
- </div>
- <div>
- <label class="block text-xs font-semibold text-gray-700 dark:text-neutral-300 mb-1">Log Retention (Days)</label>
- <input type="number" x-model="logRetentionDays" min="1" max="365" class="w-full px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-sm dark:text-white" required>
- <p class="text-2xs text-gray-500 dark:text-neutral-400 mt-1">Logs older than this will be automatically pruned to protect SD card storage.</p>
- </div>
- <button type="submit" class="py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold font-bold rounded-xl transition">Save Privacy Settings</button>
- </form>
- </div>
-
-
-
- <!-- Local DNS Records -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4 animate-fade">
- <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
- <i class="mdi mdi-map-marker mr-2 text-lime-700 dark:text-lime-400"></i>Local DNS Records
- </h3>
- 
- <form @submit.prevent="addLocalDns()" class="flex flex-col sm:flex-row gap-2">
- <input type="text" x-model="newLocalDnsDomain" class="flex-1 px-3 py-2 text-xs bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-lg focus:outline-none placeholder-gray-500 text-slate-900 dark:text-white" placeholder="Domain (e.g. nas.home)" required>
- <input type="text" x-model="newLocalDnsIp" class="flex-1 px-3 py-2 text-xs bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-lg focus:outline-none placeholder-gray-500 text-slate-900 dark:text-white" placeholder="IP Address (e.g. 192.168.1.10)" required>
- <select x-model="newLocalDnsType" class="px-2 py-2 text-xs bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-lg focus:outline-none text-slate-900 dark:text-white">
- <option value="A">A</option>
- <option value="AAAA">AAAA</option>
- </select>
- <button type="submit" class="py-2 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold text-xs font-bold rounded-lg transition">Add</button>
- </form>
- 
- <div class="space-y-2 max-h-60 overflow-y-auto pt-2">
- <template x-for="r in localDnsRecords" :key="r.id">
- <div class="flex items-center justify-between text-xs p-2 bg-gray-50 dark:bg-darkinput rounded-lg border border-gray-100 dark:border-neutral-800">
- <div>
- <span class="font-semibold dark:text-neutral-200 block" x-text="r.domain"></span>
- <span class="text-2xs text-gray-500 dark:text-neutral-400 font-mono" x-text="r.ip_address + ' (' + r.record_type + ')'"></span>
- </div>
- <button @click="deleteLocalDns(r.id)" class="text-gray-600 hover:text-red-500 transition"><i class="mdi mdi-close"></i></button>
- </div>
- </template>
- <div x-show="localDnsRecords.length === 0" class="text-center py-6 text-gray-600 dark:text-neutral-400 text-2xs">No local DNS mappings defined.</div>
  </div>
  </div>
 
  <!-- DHCP Server Configuration -->
- <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4 lg:col-span-2 animate-fade">
- <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-2">
- <h3 class="text-lg font-bold dark:text-white">
- <i class="mdi mdi-vector-point mr-2 text-lime-700 dark:text-lime-400"></i>DHCP Server Configuration
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm flex flex-col space-y-5 lg:col-span-2">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3 min-h-[2.25rem]">
+ <h3 class="text-base font-bold dark:text-white flex items-center gap-2">
+ <i class="mdi mdi-vector-point text-lime-700 dark:text-lime-400"></i>
+ <span>DHCP Server Configuration</span>
  </h3>
  
  <label class="relative inline-flex items-center cursor-pointer">
@@ -2124,7 +2173,7 @@
  </label>
  </div>
  
- <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 pt-2">
+ <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 pt-1">
  <form @submit.prevent="updateDhcpSettings()" class="space-y-4">
  <div class="grid grid-cols-2 gap-4">
  <div>
@@ -2153,7 +2202,7 @@
  <input type="number" x-model="dhcpLeaseTime" min="60" class="w-full px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-sm dark:text-white font-mono" required :disabled="!dhcpEnabled">
  </div>
  
- <button type="submit" class="py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold font-bold rounded-xl transition" :disabled="!dhcpEnabled">Save DHCP Configuration</button>
+ <button type="submit" class="w-full py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 font-bold text-sm rounded-xl transition" :disabled="!dhcpEnabled">Save DHCP Configuration</button>
  </form>
  
  <div class="space-y-3">
@@ -2164,7 +2213,7 @@
  
  <div class="space-y-2 max-h-72 overflow-y-auto pt-1">
  <template x-for="l in dhcpLeases" :key="l.mac_address">
- <div class="flex items-center justify-between text-2xs p-2 bg-gray-50 dark:bg-darkinput rounded-lg border border-gray-100 dark:border-neutral-800">
+ <div class="flex items-center justify-between text-2xs p-2.5 bg-gray-50 dark:bg-darkinput rounded-xl border border-gray-100 dark:border-neutral-800">
  <div>
  <div class="font-bold dark:text-white" x-text="l.hostname || 'Unnamed Device'"></div>
  <div class="text-gray-500 dark:text-neutral-400 font-mono mt-0.5" x-text="l.ip_address + ' &bull; ' + l.mac_address"></div>
@@ -2825,7 +2874,7 @@
  showSslInstructions: false,
  
  // Parental & Premium State
- FRONTEND_VERSION: '1.3.10',
+ FRONTEND_VERSION: '1.3.11',
 premiumResolving: false,
   checkoutLoading: false,
 premiumActive: false,

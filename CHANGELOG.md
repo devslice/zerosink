@@ -2,6 +2,15 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.11] - 2026-12-10
+
+### Changed
+
+- **🎨 Uniform Settings & Backup Card Layout (`static/index.html`)**:
+  - Standardized all 12 Settings & Backup cards with consistent padding, `flex-col` stretching (`items-stretch`), uniform header bar heights, and bottom-aligned primary action buttons.
+  - Expanded **Upstream DNS Provider** to full width (`lg:col-span-2`) so the 6-provider `3×2` grid has room to breathe and no longer leaves uneven row heights.
+  - Paired related cards cleanly across the 2-column desktop grid (`System Statistics` + `Software Update`, `DNS Shield & Hardening` + `Privacy & Logs`, `Backup & Restore` + `Local DNS Records`, `User Account & Profile` + `Administrator Accounts`, `Change Password` + `Two-Factor Authentication (2FA)`).
+
 ## [1.3.10] - 2026-12-10
 
 ### Fixed
