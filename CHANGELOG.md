@@ -2,6 +2,17 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.8] - 2026-12-10
+
+### Added
+
+- **👤 User Account & Administrator Management Panel**:
+  - **Database Schema & Migration (`backend/database.py`)**: Added `email` and `created_at` columns to the `users` table with automatic migration for existing installations.
+  - **Profile Update API (`POST /api/auth/profile`)**: Allows authenticated users to update their username and email address after confirming their current password, automatically issuing a fresh JWT so the session remains active without logging out.
+  - **Multi-User Admin Endpoints (`GET/POST /api/users`, `DELETE /api/users/{id}`)**: List administrator accounts (excluding sensitive hashes/secrets), create new admin accounts (8+ character password policy), and delete secondary accounts with self-deletion and last-user protection.
+  - **Dashboard UI (`static/index.html`)**: Added **User Account & Profile** and **Administrator Accounts** cards in Settings, and connected the sidebar profile badge to live user data (`username` & `email`) with quick navigation to Settings.
+  - **Tests (`tests/test_adblock_security.py`)**: Added integration tests for `/api/auth/status`, `/api/auth/profile`, and `/api/users` CRUD and validation guards.
+
 ## [1.3.7] - 2026-12-10
 
 ### Added

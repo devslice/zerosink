@@ -124,9 +124,11 @@ def init_db():
     CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT UNIQUE NOT NULL,
+        email TEXT,
         password_hash TEXT NOT NULL,
         totp_secret TEXT,
-        totp_enabled INTEGER NOT NULL DEFAULT 0
+        totp_enabled INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT
     );
     """)
     
@@ -191,10 +193,14 @@ def init_db():
     # Run Migrations for existing users table
     cursor.execute("PRAGMA table_info(users);")
     columns = [row["name"] for row in cursor.fetchall()]
+    if "email" not in columns:
+        cursor.execute("ALTER TABLE users ADD COLUMN email TEXT;")
     if "totp_secret" not in columns:
         cursor.execute("ALTER TABLE users ADD COLUMN totp_secret TEXT;")
     if "totp_enabled" not in columns:
         cursor.execute("ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0;")
+    if "created_at" not in columns:
+        cursor.execute("ALTER TABLE users ADD COLUMN created_at TEXT;")
         
     # Run Migrations for existing custom_rules table
     cursor.execute("PRAGMA table_info(custom_rules);")

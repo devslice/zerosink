@@ -718,7 +718,7 @@
 
  <!-- Settings & Backup -->
  <button 
- @click="activeTab = 'settings'; loadSettings(); showMobileMenu = false" 
+ @click="activeTab = 'settings'; loadSettings(); loadUsers(); showMobileMenu = false" 
  class="relative w-full flex items-center px-4 py-3 md:py-1 md:px-0 md:justify-center transition group"
  :class="activeTab === 'settings' ? 'text-lime-600 dark:text-lime-400 font-bold' : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'"
  >
@@ -770,15 +770,15 @@
  <!-- User footer -->
  <div class="p-4 border-t border-slate-200 dark:border-neutral-800 flex md:flex-col items-center justify-between md:space-y-4">
  <!-- User profile -->
- <div class="flex items-center space-x-3 md:space-x-0">
- <div class="w-9 h-9 md:w-10 md:h-10 rounded-full bg-lime-500/20 text-lime-600 dark:bg-lime-400/10 dark:text-lime-400 flex items-center justify-center font-bold cursor-help" title="Admin (zerosink)">
+ <button type="button" @click="activeTab = 'settings'; loadSettings(); loadUsers(); showMobileMenu = false" class="flex items-center space-x-3 md:space-x-0 text-left group focus:outline-none" :title="(currentUsername || 'Admin') + (currentEmail ? ' (' + currentEmail + ')' : '')">
+ <div class="w-9 h-9 md:w-10 md:h-10 rounded-full bg-lime-500/20 text-lime-600 dark:bg-lime-400/10 dark:text-lime-400 flex items-center justify-center font-bold border border-transparent group-hover:border-lime-500/40 dark:group-hover:border-[#32cd32]/40 transition" x-text="(currentUsername || 'A').charAt(0).toUpperCase()">
  A
  </div>
  <div class="md:hidden">
- <div class="text-sm font-bold dark:text-white">Admin</div>
- <div class="text-xs text-slate-700 dark:text-neutral-300">zerosink</div>
+ <div class="text-sm font-bold dark:text-white" x-text="currentUsername || 'Admin'">Admin</div>
+ <div class="text-xs text-slate-700 dark:text-neutral-300" x-text="currentEmail || 'Account Settings'">Account Settings</div>
  </div>
- </div>
+ </button>
  
  <!-- Actions: Theme toggle & Logout -->
  <div class="flex items-center space-x-1.5 md:flex-col md:space-x-0 md:space-y-3">
@@ -1836,6 +1836,71 @@
  </form>
  </div>
 
+ <!-- User Account & Profile -->
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4">
+ <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
+ <i class="mdi mdi-account-circle mr-2 text-lime-700 dark:text-lime-400"></i>User Account &amp; Profile
+ </h3>
+
+ <form @submit.prevent="updateProfile()" class="space-y-4">
+ <div>
+ <label class="block text-xs font-semibold text-gray-700 dark:text-neutral-300 mb-1">Username</label>
+ <input type="text" x-model="profileUsername" minlength="3" maxlength="32" pattern="[a-zA-Z0-9_.\-]{3,32}" class="w-full px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-sm dark:text-white" required>
+ </div>
+ <div>
+ <label class="block text-xs font-semibold text-gray-700 dark:text-neutral-300 mb-1">Email Address</label>
+ <input type="email" x-model="profileEmail" placeholder="admin@example.com" class="w-full px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-sm dark:text-white">
+ </div>
+ <div>
+ <label class="block text-xs font-semibold text-gray-700 dark:text-neutral-300 mb-1">Confirm Current Password</label>
+ <input type="password" x-model="profilePassword" placeholder="Required to save changes" autocomplete="current-password" class="w-full px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-sm dark:text-white" required>
+ </div>
+
+ <div x-show="profileMessage" class="p-3 rounded-lg bg-lime-500/10 border border-lime-500/20 dark:bg-brand-lime/10 dark:border-brand-lime/20 text-lime-700 dark:text-lime-400 text-xs font-semibold" x-text="profileMessage"></div>
+ <div x-show="profileError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold" x-text="profileError"></div>
+
+ <button type="submit" class="py-2.5 px-4 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 dark:font-bold font-bold rounded-xl transition">Save Profile</button>
+ </form>
+ </div>
+
+ <!-- Administrator Accounts -->
+ <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4">
+ <div class="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-2">
+ <h3 class="text-lg font-bold dark:text-white">
+ <i class="mdi mdi-account-multiple mr-2 text-lime-700 dark:text-lime-400"></i>Administrator Accounts
+ </h3>
+ <span class="text-2xs font-bold text-gray-500 dark:text-neutral-400" x-text="usersList.length + ' user(s)'"></span>
+ </div>
+
+ <form @submit.prevent="createUser()" class="space-y-3">
+ <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+ <input type="text" x-model="newUserUsername" placeholder="Username (3-32 chars)" minlength="3" maxlength="32" class="px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-xs dark:text-white" required>
+ <input type="email" x-model="newUserEmail" placeholder="Email (optional)" class="px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-xs dark:text-white">
+ </div>
+ <div class="flex flex-col sm:flex-row gap-3">
+ <input type="password" x-model="newUserPassword" placeholder="Password (min 8 characters)" minlength="8" autocomplete="new-password" class="flex-1 px-3 py-2 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 focus:border-lime-500 dark:focus:border-brand-lime rounded-xl focus:outline-none text-xs dark:text-white" required>
+ <button type="submit" class="px-4 py-2 bg-lime-500 hover:bg-lime-600 text-white dark:bg-[#32cd32] dark:hover:bg-[#32cd32]/90 dark:text-neutral-950 font-bold text-xs rounded-xl transition shrink-0">Add User</button>
+ </div>
+ <div x-show="userManageError" class="p-2.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold" x-text="userManageError"></div>
+ </form>
+
+ <div class="space-y-2 max-h-56 overflow-y-auto pt-1">
+ <template x-for="u in usersList" :key="u.id">
+ <div class="flex items-center justify-between p-3 bg-gray-50 dark:bg-darkinput rounded-xl border border-gray-100 dark:border-neutral-800 text-xs">
+ <div class="min-w-0">
+ <div class="flex items-center gap-2">
+ <span class="font-bold dark:text-white" x-text="u.username"></span>
+ <span x-show="u.username === currentUsername" class="px-1.5 py-0.5 rounded bg-lime-500/15 text-lime-700 dark:bg-[#32cd32]/15 dark:text-[#32cd32] text-4xs font-bold uppercase">You</span>
+ <span x-show="u.totp_enabled" class="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:bg-sky-400/10 dark:text-sky-400 text-4xs font-bold uppercase">2FA</span>
+ </div>
+ <div class="text-2xs text-gray-500 dark:text-neutral-400 truncate mt-0.5" x-text="u.email || 'No email set'"></div>
+ </div>
+ <button x-show="u.username !== currentUsername" type="button" @click="deleteUser(u.id, u.username)" class="p-2 text-gray-500 hover:text-red-500 transition" title="Delete User"><i class="mdi mdi-delete"></i></button>
+ </div>
+ </template>
+ </div>
+ </div>
+
  <!-- Change Password -->
  <div class="bg-white dark:bg-darkcard border border-gray-100 dark:border-neutral-800 p-6 rounded-2xl shadow-sm space-y-4">
  <h3 class="text-lg font-bold dark:text-white border-b border-gray-100 dark:border-neutral-800 pb-2">
@@ -2678,6 +2743,21 @@
  passwordConfirm: '',
  passwordMessage: '',
  passwordError: '',
+
+ // User Account & Multi-User Management State
+ currentUserId: null,
+ currentUsername: '',
+ currentEmail: '',
+ profileUsername: '',
+ profileEmail: '',
+ profilePassword: '',
+ profileMessage: '',
+ profileError: '',
+ usersList: [],
+ newUserUsername: '',
+ newUserEmail: '',
+ newUserPassword: '',
+ userManageError: '',
  
  upstreamDns: '',
  upstreamDnsMessage: '',
@@ -2729,7 +2809,7 @@
  showSslInstructions: false,
  
  // Parental & Premium State
- FRONTEND_VERSION: '1.3.7',
+ FRONTEND_VERSION: '1.3.8',
 premiumResolving: false,
   checkoutLoading: false,
 premiumActive: false,
@@ -3160,6 +3240,15 @@ premiumActive: false,
   this.setupTotpEnabled = false;
   this.setupShowTotp = false;
   
+  // Clear User Account State
+  this.currentUserId = null;
+  this.currentUsername = '';
+  this.currentEmail = '';
+  this.profileUsername = '';
+  this.profileEmail = '';
+  this.profilePassword = '';
+  this.usersList = [];
+
   // Clear Parental Controls / Premium State
   this.parentalGroups = [];
   this.parentalAppBlocks = {};
@@ -3180,6 +3269,7 @@ premiumActive: false,
  this.loadParentalStatus();
  this.loadDnsShieldSettings();
  this.loadCuratedCatalog();
+ this.loadUsers();
  this.checkStripeCheckoutRedirect();
  },
 
@@ -3567,15 +3657,98 @@ premiumActive: false,
   });
   },
 
-  async check2faStatus() {
+ async check2faStatus() {
  if (!this.token) return;
  try {
  const resp = await this.fetchApi('/api/auth/status');
  const data = await resp.json();
  this.totpEnabled = data.totp_enabled;
+ this.currentUserId = data.id;
+ this.currentUsername = data.username || '';
+ this.currentEmail = data.email || '';
+ this.profileUsername = data.username || '';
+ this.profileEmail = data.email || '';
  } catch (e) {
  console.error("Failed to check 2FA status:", e);
  }
+ },
+
+ async updateProfile() {
+ this.profileMessage = '';
+ this.profileError = '';
+ try {
+ const resp = await this.fetchApi('/api/auth/profile', {
+ method: 'POST',
+ headers: { 'Content-Type': 'application/json' },
+ body: JSON.stringify({
+ username: this.profileUsername,
+ email: this.profileEmail,
+ current_password: this.profilePassword
+ })
+ });
+ const data = await resp.json();
+ if (data.access_token) {
+ this.token = data.access_token;
+ localStorage.setItem('zerosink_token', this.token);
+ }
+ this.currentUsername = data.username;
+ this.currentEmail = data.email || '';
+ this.profilePassword = '';
+ this.profileMessage = data.message || 'Account profile updated.';
+ this.showToastMessage('Account profile updated.');
+ await this.loadUsers();
+ } catch (e) {
+ this.profileError = e.message;
+ }
+ },
+
+ async loadUsers() {
+ try {
+ const resp = await this.fetchApi('/api/users');
+ this.usersList = await resp.json();
+ } catch (e) {
+ console.error('Failed loading users:', e);
+ }
+ },
+
+ async createUser() {
+ this.userManageError = '';
+ try {
+ await this.fetchApi('/api/users', {
+ method: 'POST',
+ headers: { 'Content-Type': 'application/json' },
+ body: JSON.stringify({
+ username: this.newUserUsername,
+ email: this.newUserEmail,
+ password: this.newUserPassword
+ })
+ });
+ this.newUserUsername = '';
+ this.newUserEmail = '';
+ this.newUserPassword = '';
+ this.showToastMessage('Administrator account created.');
+ await this.loadUsers();
+ } catch (e) {
+ this.userManageError = e.message;
+ }
+ },
+
+ deleteUser(id, username) {
+ this.openConfirmModal({
+ title: 'Delete Administrator',
+ message: `Are you sure you want to delete user "${username}"?`,
+ confirmText: 'Delete User',
+ danger: true,
+ onConfirm: async () => {
+ try {
+ await this.fetchApi(`/api/users/${id}`, { method: 'DELETE' });
+ this.showToastMessage(`User "${username}" deleted.`);
+ await this.loadUsers();
+ } catch (e) {
+ this.showToastMessage(e.message, 'error');
+ }
+ }
+ });
  },
 
  async start2faSetup() {

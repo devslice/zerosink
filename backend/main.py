@@ -173,6 +173,16 @@ class PasswordChangeRequest(BaseModel):
     old_password: str
     new_password: str
 
+class UpdateProfileRequest(BaseModel):
+    username: str
+    email: Optional[str] = None
+    current_password: str
+
+class UserCreateRequest(BaseModel):
+    username: str
+    email: Optional[str] = None
+    password: str
+
 class Verify2FARequest(BaseModel):
     temp_token: str
     code: str
@@ -761,19 +771,161 @@ async def verify_2fa(req: Verify2FARequest, request: Request):
 
 @app.get("/api/auth/status")
 async def auth_status(current_user: dict = Depends(get_current_user)):
-    """Retrieve 2FA active state and username for dashboard."""
+    """Retrieve 2FA active state, username, and email for dashboard."""
     username = current_user["sub"]
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT totp_enabled FROM users WHERE username = ?", (username,))
+    cursor.execute("SELECT id, username, email, totp_enabled FROM users WHERE username = ?", (username,))
     row = cursor.fetchone()
     conn.close()
-    
-    totp_enabled = bool(row["totp_enabled"]) if row else False
+
     return {
-        "username": username,
-        "totp_enabled": totp_enabled
+        "id": row["id"] if row else None,
+        "username": row["username"] if row else username,
+        "email": (row["email"] or "") if row else "",
+        "totp_enabled": bool(row["totp_enabled"]) if row else False,
     }
+
+
+_USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,32}$")
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _validate_username_and_email(username: str, email: Optional[str]) -> tuple[str, Optional[str]]:
+    clean_user = (username or "").strip()
+    if not _USERNAME_RE.match(clean_user):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Username must be 3-32 characters (letters, numbers, _, ., -)."
+        )
+    clean_email = (email or "").strip() or None
+    if clean_email and (len(clean_email) > 254 or not _EMAIL_RE.match(clean_email)):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid email address format."
+        )
+    return clean_user, clean_email
+
+
+@app.post("/api/auth/profile")
+async def update_profile(req: UpdateProfileRequest, current_user: dict = Depends(get_current_user)):
+    """Update the current user's username and/or email address after password confirmation."""
+    clean_user, clean_email = _validate_username_and_email(req.username, req.email)
+    old_username = current_user["sub"]
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, username, password_hash FROM users WHERE username = ?", (old_username,))
+    row = cursor.fetchone()
+
+    if not row or not verify_password(req.current_password, row["password_hash"]):
+        conn.close()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Incorrect current password"
+        )
+
+    try:
+        cursor.execute(
+            "UPDATE users SET username = ?, email = ? WHERE id = ?",
+            (clean_user, clean_email, row["id"]),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        conn.close()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Username '{clean_user}' is already taken."
+        )
+    conn.close()
+
+    # Issue a fresh JWT token with the updated subject so the session stays valid
+    new_token = create_access_token(data={"sub": clean_user})
+    return {
+        "status": "success",
+        "message": "Account profile updated successfully.",
+        "username": clean_user,
+        "email": clean_email or "",
+        "access_token": new_token,
+    }
+
+
+@app.get("/api/users")
+async def list_users(current_user: dict = Depends(get_current_user)):
+    """List all administrator accounts (excluding password hashes and 2FA secrets)."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, username, email, totp_enabled, created_at FROM users ORDER BY id ASC")
+    users = [
+        {
+            "id": r["id"],
+            "username": r["username"],
+            "email": r["email"] or "",
+            "totp_enabled": bool(r["totp_enabled"]),
+            "created_at": r["created_at"] or "",
+        }
+        for r in cursor.fetchall()
+    ]
+    conn.close()
+    return users
+
+
+@app.post("/api/users")
+async def create_user(req: UserCreateRequest, current_user: dict = Depends(get_current_user)):
+    """Create a new dashboard administrator account."""
+    clean_user, clean_email = _validate_username_and_email(req.username, req.email)
+    if len(req.password) < 8:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must be at least 8 characters long."
+        )
+
+    pwd_hash = hash_password(req.password)
+    created_at = datetime.now(timezone.utc).isoformat() if "timezone" in globals() else datetime.utcnow().isoformat() + "Z"
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "INSERT INTO users (username, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+            (clean_user, clean_email, pwd_hash, created_at),
+        )
+        conn.commit()
+        user_id = cursor.lastrowid
+    except sqlite3.IntegrityError:
+        conn.close()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Username '{clean_user}' already exists."
+        )
+    conn.close()
+    return {"status": "success", "id": user_id, "username": clean_user, "email": clean_email or ""}
+
+
+@app.delete("/api/users/{user_id}")
+async def delete_user(user_id: int, current_user: dict = Depends(get_current_user)):
+    """Delete an administrator account (prevents deleting yourself or the last user)."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, username FROM users WHERE id = ?", (user_id,))
+    target = cursor.fetchone()
+    if not target:
+        conn.close()
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    if target["username"] == current_user["sub"]:
+        conn.close()
+        raise HTTPException(status_code=400, detail="You cannot delete your own active account.")
+
+    cursor.execute("SELECT COUNT(*) as cnt FROM users")
+    if (cursor.fetchone()["cnt"] or 0) <= 1:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Cannot delete the last remaining administrator account.")
+
+    cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    conn.commit()
+    conn.close()
+    return {"status": "success", "message": f"User '{target['username']}' deleted."}
 
 @app.get("/api/auth/setup-2fa")
 async def setup_2fa(current_user: dict = Depends(get_current_user)):

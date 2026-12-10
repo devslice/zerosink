@@ -144,3 +144,68 @@ def test_dns_cache_bounded_eviction():
     finally:
         dns_engine.MAX_DNS_CACHE_SIZE = original_max
         dns_engine.DNS_CACHE.clear()
+
+
+def test_user_account_profile_and_multi_user_api(tmp_path):
+    from fastapi.testclient import TestClient
+    from backend import config, database, main
+
+    temp_db = str(tmp_path / "test_users.db")
+    with patch.object(config, "DB_PATH", temp_db), patch.object(database, "DB_PATH", temp_db), patch.object(main, "DB_PATH", temp_db):
+        database.init_db()
+        token = auth.create_access_token({"sub": config.DEFAULT_ADMIN_USER})
+        client = TestClient(main.app)
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. Check auth status returns email and username
+        r_status = client.get("/api/auth/status", headers=headers)
+        assert r_status.status_code == 200
+        assert r_status.json()["username"] == config.DEFAULT_ADMIN_USER
+        assert r_status.json()["email"] == ""
+
+        # 2. Reject profile update with wrong password
+        r_bad_pw = client.post(
+            "/api/auth/profile",
+            json={"username": "newadmin", "email": "admin@zerosink.local", "current_password": "wrongpassword"},
+            headers=headers,
+        )
+        assert r_bad_pw.status_code == 400
+
+        # 3. Reject invalid email
+        r_bad_email = client.post(
+            "/api/auth/profile",
+            json={"username": "newadmin", "email": "not-an-email", "current_password": config.DEFAULT_ADMIN_PASSWORD},
+            headers=headers,
+        )
+        assert r_bad_email.status_code == 400
+
+        # 4. Valid profile update updates username & email and returns fresh token
+        r_ok = client.post(
+            "/api/auth/profile",
+            json={"username": "newadmin", "email": "admin@example.com", "current_password": config.DEFAULT_ADMIN_PASSWORD},
+            headers=headers,
+        )
+        assert r_ok.status_code == 200
+        data = r_ok.json()
+        assert data["username"] == "newadmin"
+        assert data["email"] == "admin@example.com"
+        new_headers = {"Authorization": f"Bearer {data['access_token']}"}
+
+        # 5. Create second admin user & list users
+        r_create = client.post(
+            "/api/users",
+            json={"username": "co_admin", "email": "co@example.com", "password": "StrongPassword123"},
+            headers=new_headers,
+        )
+        assert r_create.status_code == 200
+        new_uid = r_create.json()["id"]
+
+        r_list = client.get("/api/users", headers=new_headers)
+        assert r_list.status_code == 200
+        usernames = [u["username"] for u in r_list.json()]
+        assert "newadmin" in usernames and "co_admin" in usernames
+
+        # 6. Cannot delete own active account, can delete second user
+        my_id = [u["id"] for u in r_list.json() if u["username"] == "newadmin"][0]
+        assert client.delete(f"/api/users/{my_id}", headers=new_headers).status_code == 400
+        assert client.delete(f"/api/users/{new_uid}", headers=new_headers).status_code == 200
