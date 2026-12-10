@@ -2,6 +2,17 @@
 
 All notable changes to the ZeroSink project will be documented in this file.
 
+## [1.3.9] - 2026-12-10
+
+### Added
+
+- **📋 Expanded Curated Blocklist Catalogue (`backend/lists.py`)**:
+  - Added **HaGeZi Multi PRO++** (`hagezi_pro_plus`) for aggressive blocking of stubborn mobile/news app ads, video ad networks, trackers, and telemetry.
+  - Added **1Hosts (Lite)** (`onehosts_lite`) for balanced mobile-app, analytics, and news tracker blocking.
+  - Added **GoodbyeAds (Mobile & In-App)** (`goodbyeads`) targeting iOS/Android in-app ads, video ad networks, and mobile tracking SDKs.
+  - Added **EasyList (Firebog DNS)** (`easylist_dns`) providing core EasyList ad-server domains for DNS-level blocking.
+  - Added **HaGeZi Samsung Native Telemetry** (`hagezi_samsung`), **HaGeZi LG webOS Telemetry** (`hagezi_lg`), and **HaGeZi Roku Native Telemetry** (`hagezi_roku`) to block native Smart TV and streaming device ads and ACR telemetry.
+
 ## [1.3.8] - 2026-12-10
 
 ### Added
